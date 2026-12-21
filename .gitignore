@@ -1,0 +1,49 @@
+cat > .gitignore <<'EOF'
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Airflow
+airflow/logs/
+airflow/.airflowignore_cache/
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+
+# Local databases and data
+*.duckdb
+*.duckdb.wal
+*.sqlite
+*.sqlite3
+data/
+raw_data/
+
+# Node.js (for future frontend work)
+node_modules/
+dist/
+build/
+
+# Operating system / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temporary files
+*.log
+*.tmp
+EOF
