@@ -1,11 +1,11 @@
 cat > .gitignore <<'EOF'
-# Environment and secrets
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
+secrets/
 *.pem
 *.key
-secrets/
 
 # Python
 __pycache__/
@@ -17,7 +17,6 @@ venv/
 
 # Airflow
 airflow/logs/
-airflow/.airflowignore_cache/
 
 # dbt
 dbt/target/
@@ -32,18 +31,21 @@ dbt/logs/
 data/
 raw_data/
 
-# Node.js (for future frontend work)
+# Node.js
 node_modules/
 dist/
 build/
 
-# Operating system / IDE
-.DS_Store
-Thumbs.db
+# Power BI temporary files
+*.pbix
+
+# IDE and operating system
 .vscode/
 .idea/
+.DS_Store
+Thumbs.db
 
-# Temporary files
+# Logs and temporary files
 *.log
 *.tmp
 EOF
