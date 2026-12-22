@@ -56,6 +56,51 @@ services:
       retries: 5
       start_period: 20s
 
+  lakekeeper-migrate:
+    image: ${LAKEKEEPER_IMAGE:?Set LAKEKEEPER_IMAGE in .env}
+    container_name: web-analytics-lakekeeper-migrate
+    restart: "no"
+
+    command: ["migrate"]
+
+    environment:
+      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper_user:${LAKEKEEPER_DB_PASSWORD:?Set LAKEKEEPER_DB_PASSWORD in .env}@postgres:5432/lakekeeper_metadata
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper_user:${LAKEKEEPER_DB_PASSWORD:?Set LAKEKEEPER_DB_PASSWORD in .env}@postgres:5432/lakekeeper_metadata
+      LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?Set LAKEKEEPER_ENCRYPTION_KEY in .env}
+      LAKEKEEPER__SECRET_BACKEND: postgres
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  lakekeeper:
+    image: ${LAKEKEEPER_IMAGE:?Set LAKEKEEPER_IMAGE in .env}
+    container_name: web-analytics-lakekeeper
+    restart: unless-stopped
+
+    command: ["serve"]
+
+    environment:
+      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper_user:${LAKEKEEPER_DB_PASSWORD:?Set LAKEKEEPER_DB_PASSWORD in .env}@postgres:5432/lakekeeper_metadata
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper_user:${LAKEKEEPER_DB_PASSWORD:?Set LAKEKEEPER_DB_PASSWORD in .env}@postgres:5432/lakekeeper_metadata
+      LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?Set LAKEKEEPER_ENCRYPTION_KEY in .env}
+      LAKEKEEPER__SECRET_BACKEND: postgres
+      LAKEKEEPER__AUTHZ_BACKEND: allowall
+
+    ports:
+      - "127.0.0.1:${LAKEKEEPER_HOST_PORT:-8181}:8181"
+
+    depends_on:
+      lakekeeper-migrate:
+        condition: service_completed_successfully
+
+    healthcheck:
+      test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
 volumes:
   postgres_data:
   silo_data:
