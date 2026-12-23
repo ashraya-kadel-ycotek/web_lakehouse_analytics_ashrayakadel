@@ -49,3 +49,5 @@ Thumbs.db
 *.log
 *.tmp
 EOF
+/airflow/config/simple_auth_manager_passwords.json
+/airflow/config/simple_auth_manager_passwords.tmp
