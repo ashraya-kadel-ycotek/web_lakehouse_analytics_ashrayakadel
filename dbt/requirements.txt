@@ -1,0 +1,5 @@
+# dbt runs in its own virtual environment, separate from Airflow's packages.
+# DuckDB stays on 1.5.x: do not move to 2.0 during this project.
+dbt-core==1.12.8
+dbt-duckdb==1.12.0
+duckdb==1.5.2
