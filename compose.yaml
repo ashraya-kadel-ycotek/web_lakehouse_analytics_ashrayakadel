@@ -17,6 +17,10 @@ x-airflow-common: &airflow-common
     GOOGLE_APPLICATION_CREDENTIALS: /opt/airflow/secrets/gcp-adc.json
     GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-df-poc-app-dev}
     PYTHONPATH: /opt/airflow/src
+    CONTROL_DB_HOST: postgres
+    CONTROL_DB_NAME: ducklake_catalog
+    CONTROL_DB_USER: ducklake_user
+    CONTROL_DB_PASSWORD: ${DUCKLAKE_DB_PASSWORD:?Set DUCKLAKE_DB_PASSWORD in .env}
 
   volumes: &airflow-common-volumes
     - ./airflow/dags:/opt/airflow/dags

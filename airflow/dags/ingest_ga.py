@@ -1,12 +1,24 @@
-
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from airflow.sdk import Asset, dag, get_current_context, task
+from airflow.sdk.exceptions import AirflowFailException
 
-from ingestion.ga_bronze import ingest_day
+from control.load_audit import finish_load, start_load
+from ingestion.ga_bronze import (
+    TABLE_NAME,
+    check_source,
+    load_day,
+    read_bronze_state,
+)
 
 
 BRONZE_ASSET = Asset("iceberg://ga_raw/ga_sessions")
+
+
+def _run_details():
+    """Return the source date and run ID of the current DAG run."""
+    context = get_current_context()
+    return context["logical_date"].date(), context["run_id"]
 
 
 @dag(
@@ -21,30 +33,65 @@ BRONZE_ASSET = Asset("iceberg://ga_raw/ga_sessions")
         "owner": "data-engineering",
         "retries": 2,
         "retry_delay": timedelta(minutes=5),
+        "execution_timeout": timedelta(minutes=30),
     },
     tags=["google-analytics", "bronze", "iceberg"],
 )
 def ingest_ga():
 
-    @task(outlets=[BRONZE_ASSET])
-    def ingest_daily_source():
-        context = get_current_context()
-        logical_date = context["logical_date"]
-        source_date = logical_date.date()
+    @task
+    def extract():
+        """Open the audit row, then check the source table and its row count."""
+        source_date, run_id = _run_details()
+        start_load("bronze", TABLE_NAME, source_date, run_id)
+        return check_source(source_date)
 
-        if not date(2016, 8, 1) <= source_date <= date(2017, 8, 1):
-            raise ValueError(
-                f"Logical date {source_date} is outside the "
-                "available Google Analytics source range."
+    @task
+    def load(source: dict):
+        """Copy the day from BigQuery and replace its Iceberg partition."""
+        source_date, _ = _run_details()
+        return load_day(source_date, source["expected_rows"])
+
+    # all_done: this task also runs after a failure, so failures are recorded.
+    # Only this task updates the asset, so downstream sees audited data only.
+    @task(trigger_rule="all_done", outlets=[BRONZE_ASSET])
+    def audit(source: dict | None, loaded: dict | None):
+        """Count the rows in Iceberg, record the result, fail on a problem."""
+        source_date, run_id = _run_details()
+
+        expected_rows = source["expected_rows"] if source else None
+        bronze = {}
+        error_message = None
+
+        if source is None:
+            error_message = "Task 'extract' failed; see its Airflow log."
+        elif loaded is None:
+            error_message = "Task 'load' failed; see its Airflow log."
+        else:
+            bronze = read_bronze_state(source_date)
+
+        status = finish_load(
+            "bronze",
+            TABLE_NAME,
+            source_date,
+            run_id,
+            expected_rows=expected_rows,
+            loaded_rows=bronze.get("loaded_rows"),
+            batch_id=bronze.get("batch_id"),
+            bronze_ingested_at=bronze.get("ingested_at"),
+            error_message=error_message,
+        )
+
+        if status != "success":
+            # Retrying the audit cannot repair the load, so fail immediately.
+            raise AirflowFailException(
+                error_message
+                or f"Bronze row count mismatch for {source_date}: "
+                f"expected={expected_rows}, loaded={bronze['loaded_rows']}."
             )
 
-        result = ingest_day(source_date)
-
-        print("Bronze ingestion result:", result)
-
-        return result
-
-    ingest_daily_source()
+    source = extract()
+    audit(source, load(source))
 
 
 ingest_ga()

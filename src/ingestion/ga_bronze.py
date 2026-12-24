@@ -122,8 +122,12 @@ def _get_or_create_table(
     )
 
 
-def ingest_day(source_date: date) -> dict:
-    """Extract, write, and audit exactly one BigQuery source day."""
+def _source_table_name(source_date: date) -> str:
+    return f"ga_sessions_{source_date:%Y%m%d}"
+
+
+def check_source(source_date: date) -> dict:
+    """Confirm that the source day exists and has rows; return its row count."""
 
     if not FIRST_SOURCE_DATE <= source_date <= LAST_SOURCE_DATE:
         raise ValueError(
@@ -131,18 +135,35 @@ def ingest_day(source_date: date) -> dict:
             f"({FIRST_SOURCE_DATE} to {LAST_SOURCE_DATE})."
         )
 
-    source_table_name = f"ga_sessions_{source_date:%Y%m%d}"
+    source_table_name = _source_table_name(source_date)
+
+    # Reads table metadata only, so no data is scanned.
+    source = _get_bigquery_client().get_table(
+        f"{PROJECT_ID}.{DATASET_ID}.{source_table_name}"
+    )
+
+    if not source.num_rows:
+        raise ValueError(f"Source table {source_table_name} is empty.")
+
+    logger.info("%s has %s source rows.", source_table_name, source.num_rows)
+
+    return {
+        "source_table": source_table_name,
+        "expected_rows": source.num_rows,
+    }
+
+
+def load_day(source_date: date, expected_rows: int) -> dict:
+    """Copy one BigQuery source day into its Bronze partition."""
+
+    source_table_name = _source_table_name(source_date)
     source_table_id = f"{PROJECT_ID}.{DATASET_ID}.{source_table_name}"
 
     logger.info("Starting Bronze ingestion for %s", source_table_id)
 
     # 1. Connect to BigQuery using the existing ADC credentials.
     client = _get_bigquery_client()
-
     source = client.get_table(source_table_id)
-    expected_rows = source.num_rows
-
-    logger.info("BigQuery source row count: %s", expected_rows)
 
     # 2. Extract the full nested source table using the REST API.
     rows = client.list_rows(source, page_size=500)
@@ -207,31 +228,38 @@ def ingest_day(source_date: date) -> dict:
 
     table.dynamic_partition_overwrite(arrow_table)
 
-    # 6. Read back only the partition written by this run.
-    result = table.scan(
+    return {
+        "batch_id": batch_id,
+        "rows_written": arrow_table.num_rows,
+        "columns_written": arrow_table.num_columns,
+    }
+
+
+def read_bronze_state(source_date: date) -> dict:
+    """Read back what Iceberg holds for one source date."""
+
+    rows = _get_catalog().load_table(TABLE_IDENTIFIER).scan(
         row_filter=EqualTo("_source_date", source_date),
+        selected_fields=("_batch_id", "_ingested_at"),
     ).to_arrow()
 
-    actual_rows = result.num_rows
-
-    if actual_rows != expected_rows:
-        raise RuntimeError(
-            f"Bronze audit failed for {source_date}: "
-            f"BigQuery={expected_rows}, Iceberg={actual_rows}."
+    # One load writes one version, so a date must never hold a mixture.
+    versions = set(
+        zip(
+            rows["_batch_id"].to_pylist(),
+            rows["_ingested_at"].to_pylist(),
         )
-
-    logger.info(
-        "Bronze audit passed for %s: %s rows.",
-        source_date,
-        actual_rows,
     )
 
+    if len(versions) > 1:
+        raise RuntimeError(
+            f"Bronze holds {len(versions)} load versions for {source_date}."
+        )
+
+    batch_id, ingested_at = versions.pop() if versions else (None, None)
+
     return {
-        "source_date": source_date.isoformat(),
-        "source_table": source_table_name,
-        "rows_extracted": expected_rows,
-        "rows_written": actual_rows,
-        "columns_written": arrow_table.num_columns,
+        "loaded_rows": rows.num_rows,
         "batch_id": batch_id,
-        "status": "success",
+        "ingested_at": ingested_at,
     }
