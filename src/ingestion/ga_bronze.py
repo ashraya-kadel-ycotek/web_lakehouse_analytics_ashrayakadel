@@ -9,12 +9,6 @@ from google.cloud import bigquery
 from google.cloud.bigquery._pandas_helpers import bq_to_arrow_schema
 
 from pyiceberg.catalog.rest import RestCatalog
-from pyiceberg.exceptions import NoSuchTableError
-from pyiceberg.io.pyarrow import _pyarrow_to_schema_without_ids
-from pyiceberg.partitioning import PartitionField, PartitionSpec
-from pyiceberg.schema import assign_fresh_schema_ids
-from pyiceberg.transforms import IdentityTransform
-
 from pyiceberg.expressions import EqualTo
 
 logger = logging.getLogger(__name__)
@@ -96,37 +90,25 @@ def _get_or_create_table(
 
     logger.info("Creating Iceberg table %s", TABLE_IDENTIFIER)
 
-    iceberg_schema = assign_fresh_schema_ids(
-        _pyarrow_to_schema_without_ids(target_arrow_schema)
-    )
-
-    source_date_field = iceberg_schema.find_field("_source_date")
-
-    partition_spec = PartitionSpec(
-        PartitionField(
-            source_id=source_date_field.field_id,
-            field_id=1000,
-            transform=IdentityTransform(),
-            name="_source_date",
-        )
-    )
-
-    return catalog.create_table(
-        identifier=TABLE_IDENTIFIER,
-        schema=iceberg_schema,
-        partition_spec=partition_spec,
+    with catalog.create_table_transaction(
+        TABLE_IDENTIFIER,
+        schema=target_arrow_schema,
         properties={
             "format-version": "2",
             "write.format.default": "parquet",
         },
-    )
+    ) as transaction:
+        with transaction.update_spec() as spec:
+            spec.add_identity("_source_date")
+
+    return catalog.load_table(TABLE_IDENTIFIER)
 
 
 def _source_table_name(source_date: date) -> str:
     return f"ga_sessions_{source_date:%Y%m%d}"
 
 
-def check_source(source_date: date) -> dict:
+def check_source(source_date: date) -> int:
     """Confirm that the source day exists and has rows; return its row count."""
 
     if not FIRST_SOURCE_DATE <= source_date <= LAST_SOURCE_DATE:
@@ -147,14 +129,11 @@ def check_source(source_date: date) -> dict:
 
     logger.info("%s has %s source rows.", source_table_name, source.num_rows)
 
-    return {
-        "source_table": source_table_name,
-        "expected_rows": source.num_rows,
-    }
+    return source.num_rows
 
 
-def load_day(source_date: date, expected_rows: int) -> dict:
-    """Copy one BigQuery source day into its Bronze partition."""
+def load_day(source_date: date, expected_rows: int) -> int:
+    """Copy one BigQuery source day into its Bronze partition; return its rows."""
 
     source_table_name = _source_table_name(source_date)
     source_table_id = f"{PROJECT_ID}.{DATASET_ID}.{source_table_name}"
@@ -182,23 +161,17 @@ def load_day(source_date: date, expected_rows: int) -> dict:
     records = source_arrow.to_pylist()
 
     ingested_at = datetime.now(timezone.utc)
-    batch_id = source_table_name
 
     for record in records:
         record["_source_table"] = source_table_name
         record["_source_date"] = source_date
         record["_ingested_at"] = ingested_at
-        record["_batch_id"] = batch_id
+        record["_batch_id"] = source_table_name
 
     arrow_table = pa.Table.from_pylist(
         records,
         schema=target_arrow_schema,
     )
-
-    if arrow_table.num_rows != expected_rows:
-        raise RuntimeError(
-            "Row count changed during schema conformance."
-        )
 
     logger.info(
         "Conformed %s rows and %s columns to the Bronze schema.",
@@ -208,11 +181,6 @@ def load_day(source_date: date, expected_rows: int) -> dict:
 
     # 4. Load or create the production Iceberg table.
     catalog = _get_catalog()
-
-    if not catalog.namespace_exists(NAMESPACE):
-        raise RuntimeError(
-            f"Lakekeeper namespace {NAMESPACE!r} does not exist."
-        )
 
     table = _get_or_create_table(
         catalog,
@@ -228,11 +196,7 @@ def load_day(source_date: date, expected_rows: int) -> dict:
 
     table.dynamic_partition_overwrite(arrow_table)
 
-    return {
-        "batch_id": batch_id,
-        "rows_written": arrow_table.num_rows,
-        "columns_written": arrow_table.num_columns,
-    }
+    return arrow_table.num_rows
 
 
 def read_bronze_state(source_date: date) -> dict:

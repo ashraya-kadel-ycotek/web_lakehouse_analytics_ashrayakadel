@@ -88,8 +88,7 @@ def source(tmp_path, monkeypatch):
 
 
 def load(day):
-    expected_rows = ga_bronze.check_source(day)["expected_rows"]
-    ga_bronze.load_day(day, expected_rows)
+    ga_bronze.load_day(day, ga_bronze.check_source(day))
 
 
 def bronze_rows(day=None):

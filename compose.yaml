@@ -115,7 +115,7 @@ services:
     container_name: web-analytics-lakekeeper-migrate
     restart: "no"
     command: ["migrate"]
-    environment:
+    environment: &lakekeeper-env
       LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper_user:${LAKEKEEPER_DB_PASSWORD:?Set LAKEKEEPER_DB_PASSWORD in .env}@postgres:5432/lakekeeper_metadata
       LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper_user:${LAKEKEEPER_DB_PASSWORD:?Set LAKEKEEPER_DB_PASSWORD in .env}@postgres:5432/lakekeeper_metadata
       LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?Set LAKEKEEPER_ENCRYPTION_KEY in .env}
@@ -130,10 +130,7 @@ services:
     restart: unless-stopped
     command: ["serve"]
     environment:
-      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper_user:${LAKEKEEPER_DB_PASSWORD:?Set LAKEKEEPER_DB_PASSWORD in .env}@postgres:5432/lakekeeper_metadata
-      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper_user:${LAKEKEEPER_DB_PASSWORD:?Set LAKEKEEPER_DB_PASSWORD in .env}@postgres:5432/lakekeeper_metadata
-      LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?Set LAKEKEEPER_ENCRYPTION_KEY in .env}
-      LAKEKEEPER__SECRET_BACKEND: postgres
+      <<: *lakekeeper-env
       LAKEKEEPER__AUTHZ_BACKEND: allowall
     ports:
       - "127.0.0.1:${LAKEKEEPER_HOST_PORT:-8181}:8181"
