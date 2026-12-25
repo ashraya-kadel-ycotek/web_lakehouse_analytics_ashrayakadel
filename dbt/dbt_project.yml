@@ -1,0 +1,20 @@
+name: web_analytics
+version: "1.0.0"
+config-version: 2
+profile: web_analytics
+
+# Pass one date to build and test only that date:
+#   dbt build --vars '{"source_date": "2016-08-01"}'
+# Without it, every date in Bronze is built.
+
+models:
+  web_analytics:
+    silver:
+      +materialized: incremental
+      +incremental_strategy: delete+insert
+      +unique_key: session_date
+      +on_schema_change: fail
+
+data_tests:
+  web_analytics:
+    +where: "{{ \"session_date = date '\" ~ var('source_date') ~ \"'\" if var('source_date', none) else 'true' }}"

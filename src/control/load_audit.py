@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import psycopg2
 
@@ -35,8 +35,8 @@ def start_load(
     table_name: str,
     source_date: date,
     run_id: str,
-) -> int:
-    """Add a 'running' row and return its audit_id.
+) -> None:
+    """Add a 'running' row.
 
     A row still marked 'running' for the same table and date belongs to an
     attempt that never finished, so it is closed as failed first.
@@ -58,11 +58,9 @@ def start_load(
             INSERT INTO control.load_audit
                 (layer, table_name, source_date, run_id, status)
             VALUES (%s, %s, %s, %s, 'running')
-            RETURNING audit_id
             """,
             (layer, table_name, source_date, run_id),
         )
-        return cursor.fetchone()[0]
 
 
 def finish_load(
@@ -71,8 +69,8 @@ def finish_load(
     source_date: date,
     run_id: str,
     *,
-    expected_rows: int | None,
-    loaded_rows: int | None,
+    expected_rows: int | None = None,
+    loaded_rows: int | None = None,
     batch_id: str | None = None,
     bronze_ingested_at: datetime | None = None,
     error_message: str | None = None,
@@ -127,3 +125,69 @@ def finish_load(
             )
 
     return status
+
+
+def _missing_day_before(source_date: date, bronze_dates: set[date]) -> date | None:
+    """Return the previous day if Bronze skipped it, or None.
+
+    It counts as skipped only when its month was already started, so jumping to a
+    new month (August to November) is allowed.
+    """
+    # shortcut: a whole month left out is not noticed, add the planned date range
+    # when the full backfill is scheduled.
+    previous = source_date - timedelta(days=1)
+    month_started = any(
+        day < previous and (day.year, day.month) == (previous.year, previous.month)
+        for day in bronze_dates
+    )
+    return previous if month_started and previous not in bronze_dates else None
+
+
+def next_silver_date() -> date | None:
+    """Return the oldest Bronze date that is not complete in Silver.
+
+    Dates are built strictly in order. If the oldest unfinished date has no
+    usable Bronze data, None is returned, so later dates wait for it. If a day
+    before it was never loaded, an error is raised. A 'running' date is returned:
+    transform allows one run at a time, so it belongs to an attempt that crashed.
+    """
+    with _cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT source_date, status
+            FROM control.silver_date_status
+            ORDER BY source_date
+            """
+        )
+        rows = cursor.fetchall()
+
+    unfinished = [row for row in rows if row[1] != "complete"]
+    if not unfinished:
+        return None
+
+    source_date, status = unfinished[0]
+    missing = _missing_day_before(source_date, {row[0] for row in rows})
+    if missing:
+        raise RuntimeError(
+            f"Bronze has no load for {missing}. "
+            f"Load it with ingest_ga before building {source_date}."
+        )
+    return None if status == "bronze_not_ready" else source_date
+
+
+def audited_bronze_version(source_date: date) -> datetime:
+    """Return the load time of the Bronze version that passed its audit."""
+    with _cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT status, bronze_ingested_at
+            FROM control.silver_date_status
+            WHERE source_date = %s
+            """,
+            (source_date,),
+        )
+        row = cursor.fetchone()
+
+    if row is None or row[0] == "bronze_not_ready":
+        raise RuntimeError(f"Bronze has no successful audit for {source_date}.")
+    return row[1]

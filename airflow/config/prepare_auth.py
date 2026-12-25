@@ -1,24 +1,13 @@
+"""Write the Airflow admin password file from AIRFLOW_ADMIN_PASSWORD."""
+
 import json
 import os
 from pathlib import Path
 
-password = os.environ.get("AIRFLOW_ADMIN_PASSWORD")
+passwords = json.dumps({"admin": os.environ["AIRFLOW_ADMIN_PASSWORD"]})
+password_file = Path("/opt/airflow/config/simple_auth_manager_passwords.json")
 
-if not password:
-    raise RuntimeError("AIRFLOW_ADMIN_PASSWORD is not set.")
-
-password_file = Path(
-    "/opt/airflow/config/simple_auth_manager_passwords.json"
-)
-
-password_file.parent.mkdir(parents=True, exist_ok=True)
-
-temporary_file = password_file.with_suffix(".tmp")
-temporary_file.write_text(
-    json.dumps({"admin": password}) + "\n",
-    encoding="utf-8",
-)
-os.chmod(temporary_file, 0o600)
-temporary_file.replace(password_file)
-
-print("Airflow admin password file prepared.")
+# Restrict access before the password is written.
+password_file.touch()
+password_file.chmod(0o600)
+password_file.write_text(passwords)

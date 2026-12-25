@@ -47,25 +47,24 @@ def ingest_ga():
         return check_source(source_date)
 
     @task
-    def load(source: dict):
+    def load(expected_rows: int):
         """Copy the day from BigQuery and replace its Iceberg partition."""
         source_date, _ = _run_details()
-        return load_day(source_date, source["expected_rows"])
+        return load_day(source_date, expected_rows)
 
     # all_done: this task also runs after a failure, so failures are recorded.
     # Only this task updates the asset, so downstream sees audited data only.
     @task(trigger_rule="all_done", outlets=[BRONZE_ASSET])
-    def audit(source: dict | None, loaded: dict | None):
+    def audit(expected_rows: int | None, copied_rows: int | None):
         """Count the rows in Iceberg, record the result, fail on a problem."""
         source_date, run_id = _run_details()
 
-        expected_rows = source["expected_rows"] if source else None
         bronze = {}
         error_message = None
 
-        if source is None:
+        if expected_rows is None:
             error_message = "Task 'extract' failed; see its Airflow log."
-        elif loaded is None:
+        elif copied_rows is None:
             error_message = "Task 'load' failed; see its Airflow log."
         else:
             bronze = read_bronze_state(source_date)
@@ -90,8 +89,8 @@ def ingest_ga():
                 f"expected={expected_rows}, loaded={bronze['loaded_rows']}."
             )
 
-    source = extract()
-    audit(source, load(source))
+    expected_rows = extract()
+    audit(expected_rows, load(expected_rows))
 
 
 ingest_ga()

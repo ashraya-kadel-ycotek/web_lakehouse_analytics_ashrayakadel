@@ -21,6 +21,9 @@ x-airflow-common: &airflow-common
     CONTROL_DB_NAME: ducklake_catalog
     CONTROL_DB_USER: ducklake_user
     CONTROL_DB_PASSWORD: ${DUCKLAKE_DB_PASSWORD:?Set DUCKLAKE_DB_PASSWORD in .env}
+    DUCKLAKE_BUCKET: ${DUCKLAKE_BUCKET:?Set DUCKLAKE_BUCKET in .env}
+    DUCKLAKE_S3_ACCESS_KEY: ${DUCKLAKE_S3_ACCESS_KEY:?Set DUCKLAKE_S3_ACCESS_KEY in .env}
+    DUCKLAKE_S3_SECRET_KEY: ${DUCKLAKE_S3_SECRET_KEY:?Set DUCKLAKE_S3_SECRET_KEY in .env}
 
   volumes: &airflow-common-volumes
     - ./airflow/dags:/opt/airflow/dags
@@ -28,6 +31,7 @@ x-airflow-common: &airflow-common
     - ./airflow/config:/opt/airflow/config
     - ./airflow/plugins:/opt/airflow/plugins
     - ./src:/opt/airflow/src
+    - ./dbt:/opt/airflow/dbt
     - ${HOME}/.config/gcloud/application_default_credentials.json:/opt/airflow/secrets/gcp-adc.json:ro
 
   user: "${AIRFLOW_UID:-50000}:0"
@@ -88,12 +92,30 @@ services:
       retries: 5
       start_period: 20s
 
+  silo-init:
+    image: ${SILO_IMAGE:?Set SILO_IMAGE in .env}
+    container_name: web-analytics-silo-init
+    restart: "no"
+    entrypoint: ["bash", "/init/init-ducklake.sh"]
+    environment:
+      SILO_ENDPOINT: http://silo:9000
+      SILO_ROOT_USER: ${SILO_ROOT_USER:?Set SILO_ROOT_USER in .env}
+      SILO_ROOT_PASSWORD: ${SILO_ROOT_PASSWORD:?Set SILO_ROOT_PASSWORD in .env}
+      DUCKLAKE_BUCKET: ${DUCKLAKE_BUCKET:?Set DUCKLAKE_BUCKET in .env}
+      DUCKLAKE_S3_ACCESS_KEY: ${DUCKLAKE_S3_ACCESS_KEY:?Set DUCKLAKE_S3_ACCESS_KEY in .env}
+      DUCKLAKE_S3_SECRET_KEY: ${DUCKLAKE_S3_SECRET_KEY:?Set DUCKLAKE_S3_SECRET_KEY in .env}
+    volumes:
+      - ./silo:/init:ro
+    depends_on:
+      silo:
+        condition: service_healthy
+
   lakekeeper-migrate:
     image: ${LAKEKEEPER_IMAGE:?Set LAKEKEEPER_IMAGE in .env}
     container_name: web-analytics-lakekeeper-migrate
     restart: "no"
     command: ["migrate"]
-    environment:
+    environment: &lakekeeper-env
       LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper_user:${LAKEKEEPER_DB_PASSWORD:?Set LAKEKEEPER_DB_PASSWORD in .env}@postgres:5432/lakekeeper_metadata
       LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper_user:${LAKEKEEPER_DB_PASSWORD:?Set LAKEKEEPER_DB_PASSWORD in .env}@postgres:5432/lakekeeper_metadata
       LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?Set LAKEKEEPER_ENCRYPTION_KEY in .env}
@@ -108,10 +130,7 @@ services:
     restart: unless-stopped
     command: ["serve"]
     environment:
-      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper_user:${LAKEKEEPER_DB_PASSWORD:?Set LAKEKEEPER_DB_PASSWORD in .env}@postgres:5432/lakekeeper_metadata
-      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper_user:${LAKEKEEPER_DB_PASSWORD:?Set LAKEKEEPER_DB_PASSWORD in .env}@postgres:5432/lakekeeper_metadata
-      LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:?Set LAKEKEEPER_ENCRYPTION_KEY in .env}
-      LAKEKEEPER__SECRET_BACKEND: postgres
+      <<: *lakekeeper-env
       LAKEKEEPER__AUTHZ_BACKEND: allowall
     ports:
       - "127.0.0.1:${LAKEKEEPER_HOST_PORT:-8181}:8181"

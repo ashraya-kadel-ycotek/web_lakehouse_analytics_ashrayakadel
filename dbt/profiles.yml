@@ -1,0 +1,51 @@
+# Reads Bronze (Iceberg through Lakekeeper) and writes Silver and Gold (DuckLake).
+# All credentials come from environment variables set in compose.yaml.
+web_analytics:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: ":memory:"
+      database: lake
+      schema: silver
+      threads: 1
+      config_options:
+        extension_directory: /home/airflow/duckdb-extensions
+        autoinstall_known_extensions: "false"
+      extensions: [httpfs, avro, iceberg, postgres, ducklake]
+      settings:
+        TimeZone: UTC
+        memory_limit: 2GB
+      secrets:
+        - type: s3
+          name: ducklake_storage
+          key_id: "{{ env_var('DUCKLAKE_S3_ACCESS_KEY') }}"
+          secret: "{{ env_var('DUCKLAKE_S3_SECRET_KEY') }}"
+          endpoint: "silo:9000"
+          region: local-01
+          url_style: path
+          use_ssl: false
+          scope: "s3://{{ env_var('DUCKLAKE_BUCKET') }}"
+        - type: postgres
+          name: ducklake_catalog
+          host: "{{ env_var('CONTROL_DB_HOST') }}"
+          database: "{{ env_var('CONTROL_DB_NAME') }}"
+          user: "{{ env_var('CONTROL_DB_USER') }}"
+          password: "{{ env_var('CONTROL_DB_PASSWORD') }}"
+        - type: ducklake
+          name: ducklake_lake
+          metadata_path: ""
+          metadata_schema: "{{ env_var('DUCKLAKE_METADATA_SCHEMA', 'ducklake') }}"
+          data_path: "s3://{{ env_var('DUCKLAKE_BUCKET') }}/{{ env_var('DUCKLAKE_DATA_PREFIX', 'lakehouse') }}/"
+          metadata_parameters:
+            TYPE: postgres
+            SECRET: ducklake_catalog
+      attach:
+        - path: "ducklake:ducklake_lake"
+          alias: lake
+        - path: ga_bronze
+          alias: bronze
+          type: iceberg
+          options:
+            endpoint: "http://lakekeeper:8181/catalog"
+            authorization_type: none
