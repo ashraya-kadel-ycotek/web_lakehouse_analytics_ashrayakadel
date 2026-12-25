@@ -1,0 +1,138 @@
+sources:
+  - name: ga_raw
+    description: Bronze. Raw Google Analytics sessions in Iceberg, read through Lakekeeper.
+    database: bronze
+    schema: ga_raw
+    tables:
+      - name: ga_sessions
+        description: One row per session per date, with nested hits and products.
+
+models:
+  - name: stg_ga_sessions
+    description: Bronze sessions with the session key added. Not stored as a table.
+
+  - name: slv_sessions
+    description: One row per session per date. Sum session totals here only, never after joining to hits or products.
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [session_key]
+      - required_columns:
+          arguments:
+            columns: [session_key, full_visitor_id, visit_id, session_date, visit_number,
+              visit_start_at, channel_grouping, traffic_source, traffic_medium, campaign,
+              is_true_direct, device_category, browser, operating_system, is_mobile,
+              continent, sub_continent, country, region, metro, city, visits, hits,
+              is_bounce, _batch_id, _bronze_ingested_at]
+    columns:
+      - {name: session_key, description: "MD5 of visitor ID, visit ID and date. Primary key."}
+      - {name: full_visitor_id, description: Pseudonymous browser ID. Always text. Not a verified person.}
+      - {name: visit_id, description: Source visit ID. Not unique on its own.}
+      - {name: session_date, description: Reporting date in Pacific time.}
+      - {name: visit_number, description: Which visit this is for the visitor. 1 is the first.}
+      - {name: visit_start_at, description: "Session start, in UTC."}
+      - {name: channel_grouping, description: "Marketing channel, such as Organic Search."}
+      - {name: traffic_source, description: "Where the visit came from, such as google. (direct) is a real value, not a missing one."}
+      - {name: traffic_medium, description: "Type of traffic, such as organic or cpc. (none) means direct traffic, not a missing value."}
+      - {name: campaign, description: Campaign name. Mostly the placeholder (not set).}
+      - {name: keyword, description: Search keyword. Often missing.}
+      - {name: ad_content, description: Ad text label. Usually missing.}
+      - {name: referral_path, description: Path of the referring page.}
+      - {name: is_true_direct, description: True when Google marked the visit as direct.}
+      - name: device_category
+        description: desktop, mobile or tablet.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [desktop, mobile, tablet]
+      - {name: browser, description: Browser name.}
+      - {name: operating_system, description: Operating system name.}
+      - {name: is_mobile, description: True for a mobile device.}
+      - {name: continent, description: Continent.}
+      - {name: sub_continent, description: Sub-continent.}
+      - {name: country, description: Country. The most reliable geography level.}
+      - {name: region, description: Region. Names repeat across countries.}
+      - {name: metro, description: Metropolitan area.}
+      - {name: city, description: City. Names repeat across countries.}
+      - {name: visits, description: Source visit count. 1 for a session with interaction.}
+      - {name: hits, description: Number of hits in the session.}
+      - {name: pageviews, description: Number of pages viewed. NULL for event-only sessions.}
+      - {name: time_on_site_seconds, description: "Session length in seconds. NULL when not recorded, not zero."}
+      - {name: bounces, description: Source bounce value. 1 or NULL.}
+      - {name: is_bounce, description: Derived. True only when bounces is 1.}
+      - {name: new_visits, description: 1 for a first visit. Otherwise NULL.}
+      - {name: session_quality, description: Google session quality score. Missing in older data.}
+      - {name: transactions, description: "Number of transactions. NULL when there were none. Gold turns NULL into 0."}
+      - {name: transaction_revenue, description: Session revenue as recorded in totals.transactionRevenue.}
+      - {name: total_transaction_revenue, description: "Session revenue used by the Revenue metric. NULL with a transaction means the amount is unknown, not zero."}
+      - {name: _batch_id, description: Bronze load that supplied the row.}
+      - {name: _bronze_ingested_at, description: Time of that Bronze load.}
+
+  - name: slv_hits
+    description: One row per hit. An order usually appears on two purchase hits, with revenue on only one.
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [session_key, hit_number]
+      - required_columns:
+          arguments:
+            columns: [session_key, hit_number, session_date, hit_type, time_offset_ms,
+              is_entrance, is_exit, ecommerce_action_type, _batch_id, _bronze_ingested_at]
+    columns:
+      - {name: session_key, description: Session the hit belongs to.}
+      - {name: hit_number, description: Source hit number. Unique within a session.}
+      - {name: session_date, description: Reporting date of the session.}
+      - name: hit_type
+        description: PAGE or EVENT.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [PAGE, EVENT]
+      - {name: time_offset_ms, description: Milliseconds since the session started.}
+      - {name: hostname, description: Website host name.}
+      - {name: page_path, description: Page address without the host name.}
+      - {name: page_title, description: Page title.}
+      - {name: page_path_level_1, description: First part of the page path.}
+      - {name: is_entrance, description: True for the first page of the session.}
+      - {name: is_exit, description: True for the last page of the session.}
+      - name: ecommerce_action_type
+        description: "0 unknown, 1 list click, 2 detail view, 3 add to cart, 4 remove, 5 checkout, 6 purchase, 7 refund, 8 checkout option."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+                quote: false
+      - {name: transaction_id, description: Order ID. Can repeat. Never use it to remove duplicates.}
+      - {name: transaction_revenue, description: "Order revenue on this hit, including tax and shipping."}
+      - {name: transaction_tax, description: Order tax.}
+      - {name: transaction_shipping, description: Order shipping cost.}
+      - {name: _batch_id, description: Bronze load that supplied the row.}
+      - {name: _bronze_ingested_at, description: Time of that Bronze load.}
+
+  - name: slv_hit_products
+    description: One row per product per hit. Most rows are list impressions, not views or sales.
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [session_key, hit_number, product_position]
+      - required_columns:
+          arguments:
+            columns: [session_key, hit_number, product_position, session_date, product_sku,
+              is_quantity_outlier, is_impression, is_click, _batch_id, _bronze_ingested_at]
+    columns:
+      - {name: session_key, description: Session the product belongs to.}
+      - {name: hit_number, description: Hit the product belongs to.}
+      - {name: product_position, description: Position in the hit's product list. Starts at 1.}
+      - {name: session_date, description: Reporting date of the session.}
+      - {name: product_sku, description: Product code. Can repeat within a hit.}
+      - {name: product_name, description: Product name.}
+      - {name: product_category, description: Source category. Inconsistent for some products.}
+      - {name: product_brand, description: Product brand.}
+      - {name: product_price, description: Unit price. Zero values are kept.}
+      - {name: product_quantity, description: "Quantity. NULL when not recorded, not zero."}
+      - {name: is_quantity_outlier, description: Derived. True when quantity is below 0 or above 1000.}
+      - {name: product_revenue, description: Product revenue. Present only on purchases.}
+      - {name: is_impression, description: True when the product was only shown in a list.}
+      - {name: is_click, description: True when the product was clicked in a list.}
+      - {name: _batch_id, description: Bronze load that supplied the row.}
+      - {name: _bronze_ingested_at, description: Time of that Bronze load.}
