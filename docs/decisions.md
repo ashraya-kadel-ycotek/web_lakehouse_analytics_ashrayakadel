@@ -53,6 +53,7 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | Category backup | If nobody opened the product under that name, use the category on the sale. "Apparel" becomes our existing "Home/Apparel/" | Unknown was the largest category in the November week: 86 of 649 sale rows, $3,687 (13.5%). Now it is 0 | Leave it Unknown, or use the sale's label as it is: two names for one category |
 | Product rows | Keep all, but count only real views, carts and sales | 95% of rows are products shown in a list | Delete list rows |
 | Order | A hit that carries revenue | Each order is recorded on two hits, and two orders can share an ID | One per order ID |
+| Products that do not add up to their order | Keep Google's numbers and give a warning | The order amount is right, and only some of the product prices could be proven. Expected: 11 of 3,851 orders | Repair the prices, or stop the load |
 | Funnel | Count every session that reached a step | Requiring every step loses 12 of 135 buying sessions | Require every step |
 | Midnight visits | Two sessions | This is how Google counts them | Merge them |
 | Channel | Google's channel gets the credit. Its "direct" flag is kept separately | Matches Google. 32% of revenue is flagged direct but credited to another channel | Move flagged visits to Direct |
@@ -73,6 +74,21 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | Later dates stop when a date fails | See the next section |
 | Facts are replaced by date, dimensions are rebuilt | Reloading an old date cannot bring back an old name |
 | Load November 2016 to February 2017 | Revenue means the same thing in all four months. See below |
+
+## Why we have daily aggregate tables
+
+An aggregate is a small table with the totals already added up, one row per day and group.
+
+| Aggregate | Rows, 1 to 7 November | Built from |
+|---|---|---|
+| `agg_daily_channel` | 1,222 | 25,404 sessions |
+| `agg_funnel_daily` | 1,222 | 25,404 sessions |
+| `agg_product_daily` | 1,829 | 269,831 product rows |
+
+- **Technical reason:** reports read a few thousand rows instead of hundreds of thousands. They are faster, and less data is copied to Power BI.
+- **Data reason:** everyone starts from the same totals. The hard rules, such as leaving out products only shown in a list, are applied once, so nobody can count them by mistake.
+- **Kept honest:** a check on every load compares each aggregate with its fact table.
+- **Limit:** they hold only counts and sums. Rates and users must be calculated later, because they cannot be added up across days.
 
 ## Why later dates stop when a date fails
 
@@ -130,6 +146,10 @@ We first planned August to November 2016, then compared both ranges in full and 
 
 - **Revenue is goods only**, without tax and shipping, in the months we load.
 - **A few categories are less detailed.** A sale only says "Apparel", not "Men's" or "Women's".
+- **Gift cards count as products:** 24 orders, $3,033 (0.6% of product revenue). Paying with a gift card is not visible in the data.
+- **Discounts are already inside the price.** 50 orders name a coupon, but Google gives no discount amount.
+- **100 visits have several orders under one order ID.** We count each one, as Google does. Their orders add up to $595 more than Google's visit totals, which we use for revenue.
+- **On 23 February 2017, 11 orders have wrong product prices.** Google copied one item's price and quantity to every item in the order. The order and visit revenue are right. All other orders match their products. A warning lists these orders.
 - **A visitor is a browser**, not a person.
 - **City is often unknown**, so reports should use country.
 
