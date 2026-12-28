@@ -1,0 +1,109 @@
+models:
+  - name: fct_sessions
+    description: "One row per session. The headline revenue is here. Never add it up after joining to hits or products."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [session_key]
+      - required_columns:
+          arguments:
+            columns: [session_key, session_date, visitor_key, channel_key, device_key,
+              geography_key, landing_page_key, visits, pageviews, bounces,
+              transactions, has_product_view, has_add_to_cart, has_checkout,
+              has_purchase, is_true_direct]
+    columns:
+      - {name: session_key, description: "Session key from Silver. Primary key."}
+      - {name: session_date, description: "Reporting date in Pacific time. Joins to dim_date."}
+      - {name: visitor_key, description: "Joins to dim_visitor."}
+      - {name: channel_key, description: "Joins to dim_channel."}
+      - {name: device_key, description: "Joins to dim_device."}
+      - {name: geography_key, description: "Joins to dim_geography."}
+      - {name: landing_page_key, description: "Page Google marked as the entrance. Joins to dim_page."}
+      - {name: visits, description: "1 for a session. The Sessions metric counts rows where it is 1."}
+      - {name: pageviews, description: "Number of pages viewed. 0 when none were recorded."}
+      - {name: bounces, description: "1 for a bounced session, otherwise 0."}
+      - {name: time_on_site_seconds, description: "Session length in seconds. NULL when not recorded."}
+      - {name: transactions, description: "Number of orders. 0 when there were none."}
+      - {name: revenue, description: "Google's session total. 0 without an order, NULL when the amount is not known. Goods only, except from 5 August to about 14 September 2016, when it includes tax and shipping."}
+      - {name: has_product_view, description: "True when a product page was viewed."}
+      - {name: has_add_to_cart, description: "True when a product was added to the cart."}
+      - {name: has_checkout, description: "True when checkout was reached."}
+      - {name: has_purchase, description: "True when the session has an order."}
+      - {name: is_true_direct, description: "True when Google flagged the visit as direct, even if it credits another channel."}
+
+  - name: fct_hits
+    description: One row per hit.
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [session_key, hit_number]
+      - required_columns:
+          arguments:
+            columns: [session_key, hit_number, session_date, visitor_key, channel_key,
+              device_key, geography_key, page_key, action_type, page_views, events]
+    columns:
+      - {name: session_key, description: "Session the hit belongs to."}
+      - {name: hit_number, description: "Source hit number. Unique within a session."}
+      - {name: session_date, description: "Reporting date in Pacific time. Joins to dim_date."}
+      - {name: visitor_key, description: "Joins to dim_visitor."}
+      - {name: channel_key, description: "Joins to dim_channel."}
+      - {name: device_key, description: "Joins to dim_device."}
+      - {name: geography_key, description: "Joins to dim_geography."}
+      - {name: page_key, description: "Joins to dim_page."}
+      - {name: action_type, description: "Joins to dim_ecommerce_action."}
+      - {name: page_views, description: "1 for a page view, otherwise 0."}
+      - {name: events, description: "1 for an event, otherwise 0."}
+
+  - name: fct_product_events
+    description: "One row per product per hit. Products only shown in a list count as 0 in every measure."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [session_key, hit_number, product_position]
+      - required_columns:
+          arguments:
+            columns: [session_key, hit_number, product_position, session_date,
+              visitor_key, channel_key, device_key, geography_key, page_key,
+              action_type, product_key, is_impression, product_views, add_to_carts,
+              purchases]
+    columns:
+      - {name: session_key, description: "Session the product belongs to."}
+      - {name: hit_number, description: "Hit the product belongs to."}
+      - {name: product_position, description: "Position in the hit's product list. Starts at 1."}
+      - {name: session_date, description: "Reporting date in Pacific time. Joins to dim_date."}
+      - {name: visitor_key, description: "Joins to dim_visitor."}
+      - {name: channel_key, description: "Joins to dim_channel."}
+      - {name: device_key, description: "Joins to dim_device."}
+      - {name: geography_key, description: "Joins to dim_geography."}
+      - {name: page_key, description: "Joins to dim_page."}
+      - {name: action_type, description: "Joins to dim_ecommerce_action."}
+      - {name: product_key, description: "Joins to dim_product."}
+      - {name: is_impression, description: "True when the product was only shown in a list."}
+      - {name: product_views, description: "1 for a detail view, otherwise 0. Google records some views twice."}
+      - {name: add_to_carts, description: "1 when added to the cart, otherwise 0."}
+      - {name: purchases, description: "1 for a product line in an order, otherwise 0. Orders are counted in fct_transactions."}
+      - {name: quantity, description: "Units sold. 0 on rows that are not sales."}
+      - {name: product_revenue, description: "Goods only, without tax and shipping. NULL on rows that are not sales."}
+
+  - name: fct_transactions
+    description: One row per order.
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [session_key, hit_number]
+      - required_columns:
+          arguments:
+            columns: [session_key, hit_number, session_date, visitor_key, channel_key,
+              device_key, geography_key]
+    columns:
+      - {name: session_key, description: "Session the order belongs to."}
+      - {name: hit_number, description: "Hit that recorded the order."}
+      - {name: session_date, description: "Reporting date in Pacific time. Joins to dim_date."}
+      - {name: visitor_key, description: "Joins to dim_visitor."}
+      - {name: channel_key, description: "Joins to dim_channel."}
+      - {name: device_key, description: "Joins to dim_device."}
+      - {name: geography_key, description: "Joins to dim_geography."}
+      - {name: transaction_id, description: "Order ID. Two orders can share one, so never count it."}
+      - {name: transaction_revenue, description: "Order amount. NULL when not recorded. For the headline revenue use fct_sessions."}
+      - {name: transaction_tax, description: "Order tax."}
+      - {name: transaction_shipping, description: "Order shipping cost."}

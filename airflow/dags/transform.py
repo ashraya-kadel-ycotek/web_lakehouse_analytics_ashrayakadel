@@ -1,15 +1,15 @@
 from datetime import date, datetime, timedelta, timezone
 
-from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
 from airflow.sdk import Asset, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException
 
-from control.load_audit import next_silver_date
-from transformation.silver import (
-    SilverTestFailure,
-    audit_silver_date,
-    build_silver_date,
-    test_silver_date,
+from control.load_audit import dates_to_build
+from transformation.layers import (
+    DataTestFailure,
+    audit_layer,
+    build_models,
+    start_layer,
+    test_layer,
 )
 
 
@@ -17,13 +17,22 @@ from transformation.silver import (
 BRONZE_ASSET = Asset("iceberg://ga_raw/ga_sessions")
 
 
+def _bronze_versions(dates: dict[str, str]) -> dict[date, datetime]:
+    """Turn the text passed between tasks back into dates and load times."""
+    return {
+        date.fromisoformat(source_date): datetime.fromisoformat(version)
+        for source_date, version in dates.items()
+    }
+
+
 @dag(
     dag_id="transform",
-    description="Build, test and audit the oldest date that is not complete in Silver.",
+    description="Build every Bronze date that is not yet complete: Silver, then Gold.",
     start_date=datetime(2016, 8, 1, tzinfo=timezone.utc),
     schedule=[BRONZE_ASSET],
     catchup=False,
-    # One date at a time, so two builds can never write the same table.
+    # One run at a time, so two builds can never write the same table. A run that
+    # finds nothing left to build skips its other tasks.
     max_active_runs=1,
     max_active_tasks=1,
     default_args={
@@ -32,29 +41,49 @@ BRONZE_ASSET = Asset("iceberg://ga_raw/ga_sessions")
         "retry_delay": timedelta(minutes=5),
         "execution_timeout": timedelta(minutes=45),
     },
-    tags=["google-analytics", "silver", "ducklake"],
+    tags=["google-analytics", "silver", "gold", "ducklake"],
 )
 def transform():
 
     # short_circuit: with no date to build, every later task is skipped.
     @task.short_circuit
-    def find_date() -> str | None:
-        """Pick the oldest unfinished date. A failed date blocks all later ones."""
-        source_date = next_silver_date()
-        return source_date and source_date.isoformat()
+    def find_dates() -> dict[str, str]:
+        """Find all waiting dates, oldest first, with their Bronze versions."""
+        return {
+            source_date.isoformat(): version.isoformat()
+            for source_date, version in dates_to_build().items()
+        }
 
     @task
-    def build(source_date: str):
-        """Open the audit rows, then replace the date in the Silver tables."""
-        run_id = get_current_context()["run_id"]
-        return build_silver_date(date.fromisoformat(source_date), run_id)
+    def build_silver(dates: dict[str, str]):
+        """Open the Silver audit rows, then replace the dates in Silver."""
+        days = list(_bronze_versions(dates))
+        start_layer("silver", days, get_current_context()["run_id"])
+        build_models("silver", days)
 
     @task
-    def test(source_date: str):
-        """Run the dbt tests on the date."""
+    def load_dimensions(dates: dict[str, str]):
+        """Open the Gold audit rows, then rebuild the 8 dimensions."""
+        days = list(_bronze_versions(dates))
+        start_layer("gold", days, get_current_context()["run_id"])
+        build_models("gold/dimensions", days)
+
+    @task
+    def load_facts(dates: dict[str, str]):
+        """Replace the dates in the 4 facts, sessions first."""
+        build_models("gold/facts", list(_bronze_versions(dates)))
+
+    @task
+    def load_aggregates(dates: dict[str, str]):
+        """Replace the dates in the 3 daily aggregates, from the facts."""
+        build_models("gold/aggregates", list(_bronze_versions(dates)))
+
+    @task
+    def test(layer: str, dates: dict[str, str]):
+        """Run the layer's dbt tests on the dates."""
         try:
-            test_silver_date(date.fromisoformat(source_date))
-        except SilverTestFailure as error:
+            test_layer(layer, list(_bronze_versions(dates)))
+        except DataTestFailure as error:
             # Retrying cannot repair the data, so fail immediately.
             raise AirflowFailException(str(error)) from error
         return "passed"
@@ -62,39 +91,36 @@ def transform():
     # This task also runs after a failure, so failures are recorded. It is only
     # skipped when there was no date to build.
     @task(trigger_rule="all_done_min_one_success")
-    def audit(source_date: str, bronze_version: datetime | None, tested: str | None):
-        """Compare row counts with Bronze, record the result, fail on a problem."""
-        error_message = None
-        if bronze_version is None:
-            error_message = "Task 'build' failed; see its Airflow log."
-        elif tested is None:
-            error_message = "Task 'test' failed; see its Airflow log."
-
-        error_message = audit_silver_date(
-            date.fromisoformat(source_date),
+    def audit(layer: str, dates: dict[str, str], tested: str | None):
+        """Compare row counts with the layer below, record the result, fail on a problem."""
+        error_message = audit_layer(
+            layer,
+            _bronze_versions(dates),
             get_current_context()["run_id"],
-            bronze_version,
-            error_message,
+            None if tested else "An earlier task did not succeed; see the Airflow run.",
         )
         if error_message:
             # Retrying the audit cannot repair the data, so fail immediately.
             raise AirflowFailException(error_message)
 
-    # Reached only when the audit passed, so a failed date stops the chain here.
-    @task.short_circuit
-    def more_dates() -> bool:
-        """Check whether another date is waiting."""
-        return next_silver_date() is not None
+    dates = find_dates()
 
-    build_next_date = TriggerDagRunOperator(
-        task_id="build_next_date", trigger_dag_id="transform"
+    silver_tested = test.override(task_id="test_silver")("silver", dates)
+    silver_audited = audit.override(task_id="audit_silver")("silver", dates, silver_tested)
+
+    gold_tested = test.override(task_id="test_gold")("gold", dates)
+    gold_audited = audit.override(task_id="audit_gold")("gold", dates, gold_tested)
+
+    (
+        build_silver(dates)
+        >> silver_tested
+        >> silver_audited
+        >> load_dimensions(dates)
+        >> load_facts(dates)
+        >> load_aggregates(dates)
+        >> gold_tested
+        >> gold_audited
     )
-
-    source_date = find_date()
-    bronze_version = build(source_date)
-    tested = test(source_date)
-    bronze_version >> tested
-    audit(source_date, bronze_version, tested) >> more_dates() >> build_next_date
 
 
 transform()

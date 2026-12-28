@@ -1,0 +1,138 @@
+models:
+  - name: dim_date
+    description: "One row per day of 2016 and 2017. The latest loaded date must come from the facts, not from here."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [date_key]
+      - required_columns:
+          arguments:
+            columns: [date_key, day, iso_week, month, quarter, year, is_weekend]
+    columns:
+      - {name: date_key, description: "The date. Primary key."}
+      - {name: day, description: "Day of the month."}
+      - {name: iso_week, description: "ISO week number."}
+      - {name: month, description: "Month number."}
+      - {name: quarter, description: "Quarter number."}
+      - {name: year, description: "Year."}
+      - {name: is_weekend, description: "True on Saturday and Sunday."}
+
+  - name: dim_visitor
+    description: "One row per visitor. A visitor is a browser, not a person. Holds current values only."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [visitor_key]
+      - required_columns:
+          arguments:
+            columns: [visitor_key, full_visitor_id, first_seen_date, last_seen_date,
+              first_channel, lifetime_sessions, is_purchaser]
+    columns:
+      - {name: visitor_key, description: "MD5 of the visitor ID. Primary key."}
+      - {name: full_visitor_id, description: "Pseudonymous browser ID. Always text."}
+      - {name: first_seen_date, description: "First loaded date with a session."}
+      - {name: last_seen_date, description: "Last loaded date with a session."}
+      - {name: first_channel, description: "Channel of the earliest loaded session."}
+      - {name: lifetime_sessions, description: "Number of loaded sessions. Visits before the loaded dates are not included."}
+      - {name: is_purchaser, description: "True when any loaded session has a transaction."}
+
+  - name: dim_channel
+    description: "One row per combination of channel, source, medium, campaign, keyword and ad content."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [channel_key]
+      - required_columns:
+          arguments:
+            columns: [channel_key, channel_grouping, traffic_source, traffic_medium,
+              campaign, keyword, ad_content, is_paid]
+    columns:
+      - {name: channel_key, description: "MD5 of the six channel details. Primary key."}
+      - {name: channel_grouping, description: "Marketing channel that Google credits. Use this for channel reports."}
+      - {name: traffic_source, description: "Where the visit came from. Do not use it to find direct visits."}
+      - {name: traffic_medium, description: "Type of traffic. (none) means direct traffic."}
+      - {name: campaign, description: "Campaign name. Unknown means that no campaign was recorded."}
+      - {name: keyword, description: "Search keyword. Mostly Unknown."}
+      - {name: ad_content, description: "Ad text label. Mostly Unknown."}
+      - {name: is_paid, description: "True for Google's advertising channels: Paid Search, Display and Other Advertising."}
+
+  - name: dim_device
+    description: "One row per device type, browser and operating system."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [device_key]
+      - required_columns:
+          arguments:
+            columns: [device_key, device_category, browser, operating_system, is_mobile]
+    columns:
+      - {name: device_key, description: "MD5 of device type, browser and operating system. Primary key."}
+      - {name: device_category, description: "desktop, mobile or tablet."}
+      - {name: browser, description: "Browser name."}
+      - {name: operating_system, description: "Operating system name."}
+      - {name: is_mobile, description: "True for a mobile device."}
+
+  - name: dim_geography
+    description: "One row per place. Country is the most reliable level: most cities are Unknown."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [geography_key]
+      - required_columns:
+          arguments:
+            columns: [geography_key, continent, sub_continent, country, region, metro,
+              city]
+    columns:
+      - {name: geography_key, description: "MD5 of country, region, metro and city. Primary key."}
+      - {name: continent, description: "Continent."}
+      - {name: sub_continent, description: "Sub-continent."}
+      - {name: country, description: "Country."}
+      - {name: region, description: "Region. Names repeat across countries."}
+      - {name: metro, description: "Metropolitan area."}
+      - {name: city, description: "City. Names repeat across countries."}
+
+  - name: dim_page
+    description: "One row per page, plus one Unknown page for sessions without a landing page."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [page_key]
+      - required_columns:
+          arguments:
+            columns: [page_key, hostname, page_path, page_title, page_path_level_1]
+    columns:
+      - {name: page_key, description: "MD5 of host name and page path. Primary key."}
+      - {name: hostname, description: "Website host name."}
+      - {name: page_path, description: "Page address without the host name."}
+      - {name: page_title, description: "Latest page title."}
+      - {name: page_path_level_1, description: "First part of the page path."}
+
+  - name: dim_product
+    description: "One row per SKU. The SKU changes between viewing and buying, so group reports by product_name."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [product_key]
+      - required_columns:
+          arguments:
+            columns: [product_key, product_sku, product_name, product_category,
+              product_brand]
+    columns:
+      - {name: product_key, description: "MD5 of the SKU. Primary key."}
+      - {name: product_sku, description: "Product code."}
+      - {name: product_name, description: "Latest product name."}
+      - {name: product_category, description: "Category the product name was most often clicked, viewed or added to cart from. If there is none, the category on the sale. Otherwise Unknown."}
+      - {name: product_brand, description: "Latest brand. Unknown on every pilot row."}
+
+  - name: dim_ecommerce_action
+    description: "Google's fixed list of ecommerce actions."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [action_type]
+      - required_columns:
+          arguments:
+            columns: [action_type, action_name]
+    columns:
+      - {name: action_type, description: "Action code, 0 to 8. Primary key."}
+      - {name: action_name, description: "What the visitor did."}
