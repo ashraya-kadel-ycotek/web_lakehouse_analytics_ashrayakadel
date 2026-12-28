@@ -48,7 +48,7 @@ def ingest_ga():
 
     @task
     def load(expected_rows: int):
-        """Copy the day from BigQuery and replace its Iceberg partition."""
+        """Copy the day from BigQuery and replace it in Iceberg."""
         source_date, _ = _run_details()
         return load_day(source_date, expected_rows)
 

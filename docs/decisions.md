@@ -27,7 +27,7 @@ The pilot week is now November: 25,404 sessions, 216 orders, $27,232.04 revenue.
 |---|---|
 | Keep the data exactly as Google sends it | If we make a mistake later, we can always start again from the original |
 | Reloading a date replaces that date | Loading a day twice gives the same result, not double the rows |
-| Store each day in its own partition | Our load replaces a whole partition. With monthly ones, loading 2 November would delete 1 November. The guide uses months |
+| Store data in one partition per month | The guide asks for it, and small files of the same month can later be merged. Reloading one day replaces only that day |
 | Count the rows of every load | If BigQuery has 1,711 rows, Bronze must have 1,711 too. Otherwise the load fails |
 
 ## Silver
@@ -53,7 +53,7 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | Category backup | If nobody opened the product under that name, use the category on the sale. "Apparel" becomes our existing "Home/Apparel/" | Unknown was the largest category in the November week: 86 of 649 sale rows, $3,687 (13.5%). Now it is 0 | Leave it Unknown, or use the sale's label as it is: two names for one category |
 | Product rows | Keep all, but count only real views, carts and sales | 95% of rows are products shown in a list | Delete list rows |
 | Order | A hit that carries revenue | Each order is recorded on two hits, and two orders can share an ID | One per order ID |
-| Products that do not add up to their order | Keep Google's numbers and give a warning | The order amount is right, and only some of the product prices could be proven. Expected: 11 of 3,851 orders | Repair the prices, or stop the load |
+| Products that do not add up to their order | Keep Google's numbers and give a warning | The order amount is right, and only some of the product prices could be proven. Found: 11 of 3,851 orders | Repair the prices, or stop the load |
 | Funnel | Count every session that reached a step | Requiring every step loses 12 of 135 buying sessions | Require every step |
 | Midnight visits | Two sessions | This is how Google counts them | Merge them |
 | Channel | Google's channel gets the credit. Its "direct" flag is kept separately | Matches Google. 32% of revenue is flagged direct but credited to another channel | Move flagged visits to Direct |
@@ -120,7 +120,6 @@ An aggregate is a small table with the totals already added up, one row per day 
 | Latest category per SKU | Most common category, shared by name | Sales with a category: 97% instead of 50%. Past sales that changed category when a day was added: 0.8% instead of 10% |
 | Dimensions loaded by date | Rebuilt from all loaded dates | Old names cannot return |
 | Airflow 3.4 | 3.3.2 | Already built and tested |
-| Bronze partitioned by month | By day | See Bronze |
 
 `fct_sessions` also has five extra columns: four funnel flags, needed for cart abandonment, and Google's direct flag.
 
@@ -142,20 +141,31 @@ We first planned August to November 2016, then compared both ranges in full and 
 
 **The price:** 168 fewer orders (4%).
 
+**Loaded on 28 December 2026:** all 120 days, in all three layers. Sessions, orders and revenue equal BigQuery on every day.
+
+| Month | Sessions | Orders | Revenue |
+|---|---|---|---|
+| November 2016 | 113,972 | 955 | $132,891 |
+| December 2016 | 79,124 | 1,450 | $167,324 |
+| January 2017 | 64,694 | 713 | $106,248 |
+| February 2017 | 62,192 | 733 | $116,112 |
+| **Total** | **319,982** | **3,851** | **$522,575** |
+
 ## Known limits of the data
 
+- **One order is 15% of February's revenue:** $17,859.50 on 14 February 2017. Without it, February would be lower than January, not higher.
 - **Revenue is goods only**, without tax and shipping, in the months we load.
 - **A few categories are less detailed.** A sale only says "Apparel", not "Men's" or "Women's".
 - **Gift cards count as products:** 24 orders, $3,033 (0.6% of product revenue). Paying with a gift card is not visible in the data.
 - **Discounts are already inside the price.** 50 orders name a coupon, but Google gives no discount amount.
 - **100 visits have several orders under one order ID.** We count each one, as Google does. Their orders add up to $595 more than Google's visit totals, which we use for revenue.
-- **On 23 February 2017, 11 orders have wrong product prices.** Google copied one item's price and quantity to every item in the order. The order and visit revenue are right. All other orders match their products. A warning lists these orders.
+- **The load gives 11 warnings for 23 February 2017, and that is expected.** On that day Google copied one item's price and quantity to every item in 11 orders. Example: two hoodies at $44.79 were recorded at $1.59, the price of a sticker in the same order. The order amounts are right, so revenue is right. Only the product revenue of these orders is wrong.
 - **A visitor is a browser**, not a person.
 - **City is often unknown**, so reports should use country.
 
 ## Still open
 
-- Bronze partitions: stay daily or change to monthly
+- Products whose category is a brand page, such as "Shop by Brand/YouTube" (6.6% of product revenue)
 - Schedule for `ingest_ga`, and whether Bronze should also stop after a failed date
 - Failure notifications
 - The `publish` step for Power BI
