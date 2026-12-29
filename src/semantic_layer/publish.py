@@ -6,13 +6,13 @@ import os
 
 import psycopg2
 
-from semantic_layer.model import load_model, metric_query, published_tables
+from semantic_layer.model import columns, load_model, metric_query
 from transformation.layers import run_operation
 
 
 def load_new_tables() -> None:
     """Copy the tables from Gold as <table>_new. The live tables stay in use."""
-    run_operation("load_new_tables", {"tables": published_tables(load_model())})
+    run_operation("load_new_tables", {"tables": list(columns(load_model()))})
 
 
 def compare_with_gold() -> None:
@@ -21,7 +21,7 @@ def compare_with_gold() -> None:
     run_operation(
         "compare_new_tables",
         {
-            "tables": published_tables(model),
+            "tables": list(columns(model)),
             "metric_queries": {
                 metric["name"]: metric_query(model, metric["name"])
                 for metric in model["metrics"]
@@ -41,7 +41,7 @@ def swap_tables() -> None:
     )
     try:
         with connection, connection.cursor() as cursor:
-            for table in published_tables(load_model()):
+            for table in columns(load_model()):
                 cursor.execute(f"DROP TABLE IF EXISTS gold.{table}")
                 cursor.execute(f"ALTER TABLE gold.{table}_new RENAME TO {table}")
     finally:

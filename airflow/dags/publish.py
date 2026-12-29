@@ -45,7 +45,7 @@ def publish():
 
     @task
     def load_new_tables():
-        """Copy 12 Gold tables to PostgreSQL, next to the live ones."""
+        """Copy every table of the Ossie model to PostgreSQL, next to the live ones."""
         serving.load_new_tables()
 
     @task

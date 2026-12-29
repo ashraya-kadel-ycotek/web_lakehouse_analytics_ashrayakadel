@@ -89,7 +89,7 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | Divide totals, never average percentages | The average of daily rates is not the monthly rate | Average the daily rates |
 | "Nobody bought" is 0%, "no data" is empty | They mean different things. SQL and DAX must agree on both | Leave it to each tool |
 | Conditions in DAX use `KEEPFILTERS` | A metric must respect what the user selected | Plain `CALCULATE` |
-| Power BI gets 12 of the 15 Gold tables. Left out: `fct_hits`, `fct_product_events` and `dim_ecommerce_action` | The two facts have 6 million detail rows that no metric uses, and the dimension links only to them. The AI assistant can still read them in Gold | Copy everything |
+| Power BI gets all 15 Gold tables | New business questions can be answered later, such as products by channel. Cost: 1 GB in PostgreSQL instead of 76 MB, and a slower refresh | Leave out `fct_hits` and `fct_product_events`, which no metric uses today |
 | Check the Ossie file before it is used | A wrong column name passes the official check. Our own checks stop it, and also compare the file with Gold and with the Power BI model | Trust the official check |
 | Compare months only month by month | November has nothing before it, so its change is empty | Show 0% |
 
@@ -103,8 +103,8 @@ It starts by itself when the Gold audit passes.
 
 | Decision | Why | Alternative |
 |---|---|---|
-| Load the new tables next to the old ones, then swap all 12 at once | Power BI never sees a mix. If a step fails, the old data stays | Replace them one by one |
-| Copy everything every time | Only 76 MB, and always an exact copy of Gold | Only new dates: old rows could be left behind |
+| Load the new tables next to the old ones, then swap all 15 at once | Power BI never sees a mix. If a step fails, the old data stays | Replace them one by one |
+| Copy everything every time | Always an exact copy of Gold. All 15 tables take about 90 seconds | Only new dates: old rows could be left behind |
 | The official Ossie check runs inside `publish` | A broken file can never be published | Only before a commit: easy to forget |
 | Compare the row counts of all tables and the results of all 21 metrics | A wrong amount does not change a row count | Only row counts |
 | No indexes | Power BI loads whole tables | Add them: slower copy, no gain |
@@ -136,7 +136,7 @@ An aggregate is a small table with the totals already added up, one row per day 
 | `agg_funnel_daily` | 1,222 | 25,404 sessions |
 | `agg_product_daily` | 1,829 | 269,831 product rows |
 
-- **Technical reason:** reports read a few thousand rows instead of hundreds of thousands. They are faster, and less data is copied to Power BI.
+- **Technical reason:** reports read a few thousand rows instead of hundreds of thousands. For all four months, the product metrics read 31,113 rows instead of 5 million.
 - **Data reason:** everyone starts from the same totals. The hard rules, such as leaving out products only shown in a list, are applied once, so nobody can count them by mistake.
 - **Kept honest:** a check on every load compares each aggregate with its fact table.
 - **Limit:** they hold only counts and sums. Rates and users must be calculated later, because they cannot be added up across days.

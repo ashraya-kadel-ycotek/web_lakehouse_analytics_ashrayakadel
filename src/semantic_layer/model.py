@@ -19,10 +19,6 @@ OFFICIAL_CHECK = (
     "/home/airflow/ossie/validation/validate.py",
 )
 
-# 6 million detail rows that no metric uses, and the dimension only they link to.
-# The AI analyst can still query them in Gold.
-NOT_PUBLISHED = {"fct_hits", "fct_product_events", "dim_ecommerce_action"}
-
 SQL_COLUMN = re.compile(r"\b([a-z_]+)\.([a-z_]+)\b")
 DAX_COLUMN = re.compile(r"\b([a-z_]+)\[([a-z_]+)\]")
 
@@ -37,11 +33,6 @@ def columns(model: dict) -> dict[str, dict[str, str]]:
         table["name"]: {field["name"]: field["datatype"] for field in table["fields"]}
         for table in model["datasets"]
     }
-
-
-def published_tables(model: dict) -> list[str]:
-    """Return the tables that go to PostgreSQL and Power BI."""
-    return [t["name"] for t in model["datasets"] if t["name"] not in NOT_PUBLISHED]
 
 
 def check_model_file(official_check: tuple[str, ...] = OFFICIAL_CHECK) -> None:

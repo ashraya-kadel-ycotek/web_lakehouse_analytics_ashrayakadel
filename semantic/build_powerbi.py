@@ -24,7 +24,7 @@ from ossie_microsoft import convert_ossie_to_semantic_model
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from semantic_layer.model import MODEL_FILE, NOT_PUBLISHED  # noqa: E402
+from semantic_layer.model import MODEL_FILE  # noqa: E402
 
 PROJECT_DIR = ROOT / "powerbi"
 
@@ -107,12 +107,6 @@ def build_model() -> dict:
     check_measures(model)
     bim["compatibilityLevel"] = COMPATIBILITY_LEVEL
     model.pop("expressions", None)
-    model["tables"] = [t for t in model["tables"] if t["name"] not in NOT_PUBLISHED]
-    model["relationships"] = [
-        link
-        for link in model["relationships"]
-        if not {link["fromTable"], link["toTable"]} & NOT_PUBLISHED
-    ]
     for table in model["tables"]:
         table["partitions"] = [postgres_partition(p) for p in table["partitions"]]
         for measure in table.get("measures", []):
