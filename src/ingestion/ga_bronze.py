@@ -10,6 +10,7 @@ from google.cloud.bigquery._pandas_helpers import bq_to_arrow_schema
 
 from pyiceberg.catalog.rest import RestCatalog
 from pyiceberg.expressions import EqualTo
+from pyiceberg.table import Table
 from pyiceberg.transforms import MonthTransform
 
 logger = logging.getLogger(__name__)
@@ -97,12 +98,20 @@ def _get_or_create_table(
         properties={
             "format-version": "2",
             "write.format.default": "parquet",
+            # Small blocks, so reading one day can skip the other days in a
+            # merged file. A day has 1,400 to 4,800 sessions.
+            "write.parquet.row-group-limit": "1000",
         },
     ) as transaction:
         with transaction.update_spec() as spec:
             spec.add_field("_source_date", MonthTransform(), "_source_month")
 
     return catalog.load_table(TABLE_IDENTIFIER)
+
+
+def get_bronze_table() -> Table:
+    """Open the existing Bronze table."""
+    return _get_catalog().load_table(TABLE_IDENTIFIER)
 
 
 def _source_table_name(source_date: date) -> str:
@@ -207,7 +216,7 @@ def load_day(source_date: date, expected_rows: int) -> int:
 def read_bronze_state(source_date: date) -> dict:
     """Read back what Iceberg holds for one source date."""
 
-    rows = _get_catalog().load_table(TABLE_IDENTIFIER).scan(
+    rows = get_bronze_table().scan(
         row_filter=EqualTo("_source_date", source_date),
         selected_fields=("_batch_id", "_ingested_at"),
     ).to_arrow()

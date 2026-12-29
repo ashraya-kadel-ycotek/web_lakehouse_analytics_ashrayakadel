@@ -29,6 +29,11 @@ category_rows as (
         latest.product_name,
         products.product_category,
         hits.ecommerce_action_type <> 6 as is_opened,
+        -- A brand is not a type of product: "Home/Shop by Brand/YouTube/" or "YouTube".
+        regexp_matches(
+            rtrim(products.product_category, '/'),
+            '(Shop by Brand|Google|Android|YouTube|Waze)$'
+        ) as is_brand,
         count(*) as row_count
     from products
     join latest using (product_sku)
@@ -38,7 +43,7 @@ category_rows as (
         and not products.is_impression
         and products.product_category <> 'Unknown'
         and latest.product_name <> 'Unknown'
-    group by 1, 2, 3
+    group by 1, 2, 3, 4
 ),
 
 -- First choice: the category each name was most often clicked, viewed or added to
@@ -46,7 +51,7 @@ category_rows as (
 opened as (
     select product_name, product_category
     from category_rows
-    where is_opened
+    where is_opened and not is_brand
     qualify row_number() over (
         partition by product_name order by row_count desc, product_category
     ) = 1
@@ -56,9 +61,20 @@ opened as (
 sold as (
     select product_name, product_category
     from category_rows
-    where not is_opened
+    where not is_opened and not is_brand
     qualify row_number() over (
         partition by product_name order by row_count desc, product_category
+    ) = 1
+),
+
+-- Last choice: a brand page.
+brands as (
+    select product_name, product_category
+    from category_rows
+    where is_brand
+    qualify row_number() over (
+        partition by product_name
+        order by is_opened desc, row_count desc, product_category
     ) = 1
 ),
 
@@ -68,7 +84,7 @@ full_categories as (
         split_part(rtrim(product_category, '/'), '/', -1) as label,
         product_category
     from category_rows
-    where is_opened
+    where is_opened and not is_brand
     group by product_category
     qualify row_number() over (
         partition by split_part(rtrim(product_category, '/'), '/', -1)
@@ -84,10 +100,12 @@ select
         opened.product_category,
         full_categories.product_category,
         sold.product_category,
+        brands.product_category,
         'Unknown'
     ) as product_category,
     latest.product_brand
 from latest
 left join opened using (product_name)
 left join sold on latest.product_name = sold.product_name
+left join brands on latest.product_name = brands.product_name
 left join full_categories on sold.product_category = full_categories.label

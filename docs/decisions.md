@@ -50,6 +50,7 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 |---|---|---|---|
 | Product | One row per SKU with its latest name. Reports group by name | The SKU changes between viewing and buying. Names link 97% of sales to a product page, SKUs only 50% | Match by the number inside the SKU: joins different products |
 | Category | The one a product was most often opened from, shared by name | Before October, sales have no category of their own, and the latest one keeps changing | Latest category, as in the guide |
+| Brand pages | A page such as "Shop by Brand/YouTube" is used as a category only when nothing else is known | A brand is not a type of product. This was 6.6% of product revenue ($34,483), now 0.1% ($580) | Keep the brand page |
 | Category backup | If nobody opened the product under that name, use the category on the sale. "Apparel" becomes our existing "Home/Apparel/" | Unknown was the largest category in the November week: 86 of 649 sale rows, $3,687 (13.5%). Now it is 0 | Leave it Unknown, or use the sale's label as it is: two names for one category |
 | Product rows | Keep all, but count only real views, carts and sales | 95% of rows are products shown in a list | Delete list rows |
 | Order | A hit that carries revenue | Each order is recorded on two hits, and two orders can share an ID | One per order ID |
@@ -74,6 +75,19 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | Later dates stop when a date fails | See the next section |
 | Facts are replaced by date, dimensions are rebuilt | Reloading an old date cannot bring back an old name |
 | Load November 2016 to February 2017 | Revenue means the same thing in all four months. See below |
+
+## Weekly maintenance
+
+| Decision | Why | Alternative |
+|---|---|---|
+| Clean up every Sunday, only when all dates are complete | Never clean while data is loading | A fixed cleanup, even during a load |
+| Keep old versions for 7 days | Enough time to notice a mistake and look back | Keep all: storage keeps growing |
+| Merge about 10 days of Bronze into one file | 120 small files became 12, and one merge fits in the memory of a laptop | One file per month |
+| Store small blocks inside each file | Reading one day can skip the other days | Default blocks: one day was read more slowly |
+| Compare the data before and after | A cleanup must never change data. If it does, the run fails | Trust the tools |
+| The test week from August was deleted for good | The project covers November to February only | Keep it in old versions |
+
+The results are in [evidence.md](evidence.md).
 
 ## Why we have daily aggregate tables
 
@@ -165,7 +179,6 @@ We first planned August to November 2016, then compared both ranges in full and 
 
 ## Still open
 
-- Products whose category is a brand page, such as "Shop by Brand/YouTube" (6.6% of product revenue)
 - Schedule for `ingest_ga`, and whether Bronze should also stop after a failed date
 - Failure notifications
 - The `publish` step for Power BI

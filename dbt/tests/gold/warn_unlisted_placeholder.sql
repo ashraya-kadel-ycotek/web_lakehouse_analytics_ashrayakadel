@@ -23,7 +23,10 @@ with found as (
 
 select place, text_value
 from found
-where text_value not in ('(direct)', '(none)', '(Remarketing/Content targeting)')
+where text_value not in (
+    '(direct)', '(none)', '(Other)', '(Remarketing/Content targeting)',
+    '(User vertical targeting)', '(automatic matching)', '(content targeting)'
+)
     and (
         text_value like '(%)'
         or starts_with(text_value, '$')

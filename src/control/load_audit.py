@@ -177,3 +177,12 @@ def dates_to_build() -> dict[date, datetime]:
             break
         dates[source_date] = bronze_version
     return dates
+
+
+def all_dates_complete() -> bool:
+    """Return True when every loaded date is complete, so nothing is being loaded."""
+    with _cursor() as cursor:
+        cursor.execute(
+            "SELECT coalesce(bool_and(status = 'complete'), false) FROM control.date_status"
+        )
+        return cursor.fetchone()[0]

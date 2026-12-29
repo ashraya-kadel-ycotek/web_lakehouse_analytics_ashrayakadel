@@ -112,6 +112,12 @@ def test_layer(layer: str, dates: list[date]) -> None:
     )
 
 
+def clean_lake(older_than: datetime) -> None:
+    """Merge small Silver and Gold files and remove versions older than a time."""
+    arguments = json.dumps({"older_than": older_than.isoformat(sep=" ")})
+    _run_dbt(["--quiet", "run-operation", "clean_lake", "--args", arguments], [])
+
+
 def read_row_counts(layer: str, dates: list[date]) -> dict[tuple[str, str], dict]:
     """Return expected and loaded rows and the Bronze version, per date and table."""
     output = _run_dbt(["--quiet", "run-operation", f"{layer}_row_counts"], dates)

@@ -121,7 +121,7 @@ models:
       - {name: product_key, description: "MD5 of the SKU. Primary key."}
       - {name: product_sku, description: "Product code."}
       - {name: product_name, description: "Latest product name."}
-      - {name: product_category, description: "Category the product name was most often clicked, viewed or added to cart from. If there is none, the category on the sale. Otherwise Unknown."}
+      - {name: product_category, description: "Category the product name was most often clicked, viewed or added to cart from. If there is none, the category on the sale. A brand page is used only when nothing else is known. Otherwise Unknown."}
       - {name: product_brand, description: "Latest brand. Unknown on every pilot row."}
 
   - name: dim_ecommerce_action
