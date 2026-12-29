@@ -3,8 +3,8 @@ version: "1.0.0"
 config-version: 2
 profile: web_analytics
 
-# Pass one date to build and test only that date:
-#   dbt build --vars '{"source_date": "2016-08-01"}'
+# Pass dates to build and test only those dates:
+#   dbt build --vars '{"source_dates": ["2016-08-01", "2016-08-02"]}'
 # Without it, every date in Bronze is built.
 
 models:
@@ -14,7 +14,21 @@ models:
       +incremental_strategy: delete+insert
       +unique_key: session_date
       +on_schema_change: fail
+    gold:
+      +schema: gold
+      +materialized: incremental
+      +incremental_strategy: delete+insert
+      +unique_key: session_date
+      +on_schema_change: fail
+      # Rebuilt from every loaded date. Updating them by date could bring back an
+      # old name when an old date is reloaded.
+      dimensions:
+        +materialized: table
 
 data_tests:
   web_analytics:
-    +where: "{{ \"session_date = date '\" ~ var('source_date') ~ \"'\" if var('source_date', none) else 'true' }}"
+    +where: "{{ \"session_date in (date '\" ~ var('source_dates') | join(\"', date '\") ~ \"')\" if var('source_dates', none) else 'true' }}"
+    # Dimensions have no session_date, so they are always checked in full.
+    gold:
+      dimensions:
+        +where: "true"

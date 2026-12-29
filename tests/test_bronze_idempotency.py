@@ -5,7 +5,7 @@ BigQuery client, so they need no Docker services, credentials or network.
 
 Run from the repository root:
     uv run --no-project --with pytest --with google-cloud-bigquery \
-        --with pyarrow==27.0.0 --with "pyiceberg[sql-sqlite,pyarrow]==0.12.0" \
+        --with pyarrow==27.0.0 --with "pyiceberg[sql-sqlite,pyarrow,pyiceberg-core]==0.12.0" \
         pytest tests/test_bronze_idempotency.py
 """
 
@@ -127,6 +127,16 @@ def test_reloading_one_day_leaves_other_days_alone(source):
     assert len(bronze_rows()) == 8
     assert bronze_rows(DAY_2) == other_day
     assert ga_bronze.read_bronze_state(DAY_2) == other_state
+
+
+def test_days_of_a_month_share_one_partition(source):
+    for day in (DAY_1, DAY_2, date(2016, 9, 1)):
+        source.set_day(day, sessions(day, 2))
+        load(day)
+
+    table = ga_bronze._get_catalog().load_table(ga_bronze.TABLE_IDENTIFIER)
+
+    assert table.inspect.partitions().num_rows == 2
 
 
 def test_reload_replaces_rows_that_left_the_source(source):

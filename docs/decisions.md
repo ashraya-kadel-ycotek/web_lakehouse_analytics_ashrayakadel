@@ -1,0 +1,184 @@
+# Technical decisions
+
+A short record of what was decided and why. Last updated: 28 December 2026.
+
+The rules were designed on 1 to 7 August 2016 and tested again on 1 to 7 November 2016.
+The pilot week is now November: 25,404 sessions, 216 orders, $27,232.04 revenue. Other figures below come from the August week unless stated.
+
+
+## Technology
+
+| We use | Instead of | Why, in simple words |
+|---|---|---|
+| **Silo** to store files | MinIO | MinIO no longer publishes official images. Silo is well maintained and works the same way as MinIO |
+| Only the standard S3 interface of Silo | Silo-only features | If we ever change storage, the code stays the same |
+| **Apache Iceberg** for Bronze | DuckLake everywhere | Raw data should outlive our tools. Many tools can read Iceberg |
+| **Lakekeeper** to keep track of Iceberg tables | Apache Polaris | It keeps its records in the PostgreSQL we already run, so there is no extra server to run |
+| **DuckLake** for Silver and Gold | One DuckDB file | A DuckDB file lets only one program write at a time. DuckLake lets several work together and keeps older versions |
+| **DuckDB and dbt** to transform data | A larger engine, such as Spark | Our data fits on one computer. dbt keeps each table and its checks together |
+| Fixed versions of every tool | Always the latest | The project behaves the same on every computer |
+| **PostgreSQL** with four separate databases | One shared database | Each part sees only its own data, with its own user |
+| **Airflow 3.3.2** | 3.4, as in the guide | Everything is built and tested on 3.3.2. Upgrading now means testing it all again |
+| **Docker Compose** on one computer | Cloud | Free, and anyone can start it with one command |
+
+## Bronze
+
+| Decision | Why |
+|---|---|
+| Keep the data exactly as Google sends it | If we make a mistake later, we can always start again from the original |
+| Reloading a date replaces that date | Loading a day twice gives the same result, not double the rows |
+| Store data in one partition per month | The guide asks for it, and small files of the same month can later be merged. Reloading one day replaces only that day |
+| Count the rows of every load | If BigQuery has 1,711 rows, Bronze must have 1,711 too. Otherwise the load fails |
+
+## Silver
+
+| Decision | Why |
+|---|---|
+| Three tables: sessions, hits, and products in a hit | A $50 session with 30 hits must count as $50, not $1,500 |
+| Session key = visitor + visit + date | A visit that crosses midnight appears on two dates |
+| Hits use Google's hit number; products use their position in the hit | List positions can differ from hit numbers, and a SKU can repeat within one hit |
+| Money is converted to dollars once, here | Nobody can divide it twice by accident |
+| Missing values stay empty | "We do not know the amount" is not the same as "$0" |
+| Nothing is deleted or corrected; odd values are flagged | Totals always match the source |
+| A wrong row fails its date. An empty reject table is ready for later | Bad data never passes silently |
+
+## Gold
+
+A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide.
+
+| Topic | Decision | Why | Alternative |
+|---|---|---|---|
+| Product | One row per SKU with its latest name. Reports group by name | The SKU changes between viewing and buying. Names link 97% of sales to a product page, SKUs only 50% | Match by the number inside the SKU: joins different products |
+| Category | The one a product was most often opened from, shared by name | Before October, sales have no category of their own, and the latest one keeps changing | Latest category, as in the guide |
+| Brand pages | A page such as "Shop by Brand/YouTube" is used as a category only when nothing else is known | A brand is not a type of product. This was 6.6% of product revenue ($34,483), now 0.1% ($580) | Keep the brand page |
+| Category backup | If nobody opened the product under that name, use the category on the sale. "Apparel" becomes our existing "Home/Apparel/" | Unknown was the largest category in the November week: 86 of 649 sale rows, $3,687 (13.5%). Now it is 0 | Leave it Unknown, or use the sale's label as it is: two names for one category |
+| Product rows | Keep all, but count only real views, carts and sales | 95% of rows are products shown in a list | Delete list rows |
+| Order | A hit that carries revenue | Each order is recorded on two hits, and two orders can share an ID | One per order ID |
+| Products that do not add up to their order | Keep Google's numbers and give a warning | The order amount is right, and only some of the product prices could be proven. Found: 11 of 3,851 orders | Repair the prices, or stop the load |
+| Funnel | Count every session that reached a step | Requiring every step loses 12 of 135 buying sessions | Require every step |
+| Midnight visits | Two sessions | This is how Google counts them | Merge them |
+| Channel | Google's channel gets the credit. Its "direct" flag is kept separately | Matches Google. 32% of revenue is flagged direct but credited to another channel | Move flagged visits to Direct |
+| Missing text | Shown as "Unknown". `(direct)` and `(none)` stay | Those two mean direct traffic, which is known | Keep every placeholder |
+| Changing details | Keep only the latest value | No business question needs the old ones | Keep full history |
+| Keys | The same text hash as Silver | The same values always give the same key | Whole numbers |
+| Landing page | The page Google marked as the entrance | In 71 sessions it is not the first hit | First hit |
+| Calendar | Every day of 2016 and 2017 | Power BI needs full years | Loaded dates only |
+| Revenue | Google's session total, unchanged | It must match BigQuery | Correct it ourselves |
+
+## Pipeline
+
+| Decision | Why |
+|---|---|
+| One `transform` run builds all waiting dates | Required by the guide, and faster than one run per date |
+| Silver first, then dimensions, facts and aggregates | Each step needs the one before it |
+| Every layer is built, tested and audited | A date is complete only when 3 Silver and 4 Gold tables pass |
+| Later dates stop when a date fails | See the next section |
+| Facts are replaced by date, dimensions are rebuilt | Reloading an old date cannot bring back an old name |
+| Load November 2016 to February 2017 | Revenue means the same thing in all four months. See below |
+
+## Weekly maintenance
+
+| Decision | Why | Alternative |
+|---|---|---|
+| Clean up every Sunday, only when all dates are complete | Never clean while data is loading | A fixed cleanup, even during a load |
+| Keep old versions for 7 days | Enough time to notice a mistake and look back | Keep all: storage keeps growing |
+| Merge about 10 days of Bronze into one file | 120 small files became 12, and one merge fits in the memory of a laptop | One file per month |
+| Store small blocks inside each file | Reading one day can skip the other days | Default blocks: one day was read more slowly |
+| Compare the data before and after | A cleanup must never change data. If it does, the run fails | Trust the tools |
+| The test week from August was deleted for good | The project covers November to February only | Keep it in old versions |
+
+The results are in [evidence.md](evidence.md).
+
+## Why we have daily aggregate tables
+
+An aggregate is a small table with the totals already added up, one row per day and group.
+
+| Aggregate | Rows, 1 to 7 November | Built from |
+|---|---|---|
+| `agg_daily_channel` | 1,222 | 25,404 sessions |
+| `agg_funnel_daily` | 1,222 | 25,404 sessions |
+| `agg_product_daily` | 1,829 | 269,831 product rows |
+
+- **Technical reason:** reports read a few thousand rows instead of hundreds of thousands. They are faster, and less data is copied to Power BI.
+- **Data reason:** everyone starts from the same totals. The hard rules, such as leaving out products only shown in a list, are applied once, so nobody can count them by mistake.
+- **Kept honest:** a check on every load compares each aggregate with its fact table.
+- **Limit:** they hold only counts and sums. Rates and users must be calculated later, because they cannot be added up across days.
+
+## Why later dates stop when a date fails
+
+**Decision:** Silver and Gold are built in date order. If a date fails, no later date is marked complete until it is fixed.
+
+**Example:** 5 August fails a check. 6 and 7 August wait. After 5 August is fixed, the next run builds all the waiting dates.
+
+**Why**
+1. **No hidden gaps.** If we skipped 5 August, the August total would be too low, and nobody might notice.
+2. **Later dates build on earlier ones.** A visitor's first visit and first channel are wrong if an earlier day is missing.
+3. **The same fault often repeats.** It is better to fix it once than to load many bad days.
+4. **It is easy to continue.** The first unfinished date is always where to look.
+
+**How it works**
+- A failed Bronze load, a failed check, a wrong row count or a day that was never loaded all stop the dates after it.
+- Every result is recorded in `control.load_audit`.
+- Failed dates are found again automatically by the next run.
+
+**Alternative:** skip the bad date and carry on. New data would arrive sooner, but reports could be wrong without anyone knowing. We prefer late data to wrong data.
+
+**The price:** dates in the same run are checked together, so good dates before the bad one can wait too.
+
+**Limit:** this covers Silver and Gold. Bronze can still load later dates, but they wait there.
+
+## Where we differ from the guide
+
+| Guide | We do | Reason |
+|---|---|---|
+| Latest category per SKU | Most common category, shared by name | Sales with a category: 97% instead of 50%. Past sales that changed category when a day was added: 0.8% instead of 10% |
+| Dimensions loaded by date | Rebuilt from all loaded dates | Old names cannot return |
+| Airflow 3.4 | 3.3.2 | Already built and tested |
+
+`fct_sessions` also has five extra columns: four funnel flags, needed for cart abandonment, and Google's direct flag.
+
+## Why November to February
+
+We first planned August to November 2016, then compared both ranges in full and switched.
+
+| | August to November | November to February |
+|---|---|---|
+| Sessions | 357,269 | 319,982 |
+| Orders | 4,019 | 3,851 |
+| Sessions with an order but no amount | 37 | 0 |
+| Days without orders | 1 | 0 |
+| Tax and shipping inside revenue | August 22%, September 9%, then none | In 1 order only |
+
+**Main reason:** revenue must mean the same thing in every month. From August to October, Google's revenue falls 34%, but only 16% when we compare goods with goods. The rest is Google changing what it counts.
+
+**Also:** it is the guide's own example, and it includes Black Friday and Christmas.
+
+**The price:** 168 fewer orders (4%).
+
+**Loaded on 28 December 2026:** all 120 days, in all three layers. Sessions, orders and revenue equal BigQuery on every day.
+
+| Month | Sessions | Orders | Revenue |
+|---|---|---|---|
+| November 2016 | 113,972 | 955 | $132,891 |
+| December 2016 | 79,124 | 1,450 | $167,324 |
+| January 2017 | 64,694 | 713 | $106,248 |
+| February 2017 | 62,192 | 733 | $116,112 |
+| **Total** | **319,982** | **3,851** | **$522,575** |
+
+## Known limits of the data
+
+- **One order is 15% of February's revenue:** $17,859.50 on 14 February 2017. Without it, February would be lower than January, not higher.
+- **Revenue is goods only**, without tax and shipping, in the months we load.
+- **A few categories are less detailed.** A sale only says "Apparel", not "Men's" or "Women's".
+- **Gift cards count as products:** 24 orders, $3,033 (0.6% of product revenue). Paying with a gift card is not visible in the data.
+- **Discounts are already inside the price.** 50 orders name a coupon, but Google gives no discount amount.
+- **100 visits have several orders under one order ID.** We count each one, as Google does. Their orders add up to $595 more than Google's visit totals, which we use for revenue.
+- **The load gives 11 warnings for 23 February 2017, and that is expected.** On that day Google copied one item's price and quantity to every item in 11 orders. Example: two hoodies at $44.79 were recorded at $1.59, the price of a sticker in the same order. The order amounts are right, so revenue is right. Only the product revenue of these orders is wrong.
+- **A visitor is a browser**, not a person.
+- **City is often unknown**, so reports should use country.
+
+## Still open
+
+- Schedule for `ingest_ga`, and whether Bronze should also stop after a failed date
+- Failure notifications
+- The `publish` step for Power BI

@@ -10,6 +10,8 @@ from google.cloud.bigquery._pandas_helpers import bq_to_arrow_schema
 
 from pyiceberg.catalog.rest import RestCatalog
 from pyiceberg.expressions import EqualTo
+from pyiceberg.table import Table
+from pyiceberg.transforms import MonthTransform
 
 logger = logging.getLogger(__name__)
 
@@ -96,12 +98,20 @@ def _get_or_create_table(
         properties={
             "format-version": "2",
             "write.format.default": "parquet",
+            # Small blocks, so reading one day can skip the other days in a
+            # merged file. A day has 1,400 to 4,800 sessions.
+            "write.parquet.row-group-limit": "1000",
         },
     ) as transaction:
         with transaction.update_spec() as spec:
-            spec.add_identity("_source_date")
+            spec.add_field("_source_date", MonthTransform(), "_source_month")
 
     return catalog.load_table(TABLE_IDENTIFIER)
+
+
+def get_bronze_table() -> Table:
+    """Open the existing Bronze table."""
+    return _get_catalog().load_table(TABLE_IDENTIFIER)
 
 
 def _source_table_name(source_date: date) -> str:
@@ -133,7 +143,7 @@ def check_source(source_date: date) -> int:
 
 
 def load_day(source_date: date, expected_rows: int) -> int:
-    """Copy one BigQuery source day into its Bronze partition; return its rows."""
+    """Copy one BigQuery source day into Bronze; return its rows."""
 
     source_table_name = _source_table_name(source_date)
     source_table_id = f"{PROJECT_ID}.{DATASET_ID}.{source_table_name}"
@@ -187,14 +197,18 @@ def load_day(source_date: date, expected_rows: int) -> int:
         target_arrow_schema,
     )
 
-    # 5. Replace only this source date's partition.
+    # 5. Replace only this source date. A partition holds a whole month, so the
+    # other days in it must be kept.
     # Re-running the same date therefore does not append duplicate rows.
     logger.info(
-        "Writing date partition %s using dynamic partition overwrite.",
+        "Replacing the rows of %s.",
         source_date,
     )
 
-    table.dynamic_partition_overwrite(arrow_table)
+    table.overwrite(
+        arrow_table,
+        overwrite_filter=EqualTo("_source_date", source_date),
+    )
 
     return arrow_table.num_rows
 
@@ -202,7 +216,7 @@ def load_day(source_date: date, expected_rows: int) -> int:
 def read_bronze_state(source_date: date) -> dict:
     """Read back what Iceberg holds for one source date."""
 
-    rows = _get_catalog().load_table(TABLE_IDENTIFIER).scan(
+    rows = get_bronze_table().scan(
         row_filter=EqualTo("_source_date", source_date),
         selected_fields=("_batch_id", "_ingested_at"),
     ).to_arrow()

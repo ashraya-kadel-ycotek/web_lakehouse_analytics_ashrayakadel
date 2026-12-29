@@ -143,51 +143,46 @@ def _missing_day_before(source_date: date, bronze_dates: set[date]) -> date | No
     return previous if month_started and previous not in bronze_dates else None
 
 
-def next_silver_date() -> date | None:
-    """Return the oldest Bronze date that is not complete in Silver.
+def dates_to_build() -> dict[date, datetime]:
+    """Return every Bronze date that is not complete in Silver and Gold, oldest
+    first, with the load time of its Bronze version.
 
-    Dates are built strictly in order. If the oldest unfinished date has no
-    usable Bronze data, None is returned, so later dates wait for it. If a day
-    before it was never loaded, an error is raised. A 'running' date is returned:
-    transform allows one run at a time, so it belongs to an attempt that crashed.
+    Dates are built strictly in order. The list stops before a date without usable
+    Bronze data, and a day that was never loaded is an error. A 'running' date is
+    included: transform allows one run at a time, so it belongs to an attempt that
+    crashed.
     """
     with _cursor() as cursor:
         cursor.execute(
             """
-            SELECT source_date, status
-            FROM control.silver_date_status
+            SELECT source_date, status, bronze_ingested_at
+            FROM control.date_status
             ORDER BY source_date
             """
         )
         rows = cursor.fetchall()
 
-    unfinished = [row for row in rows if row[1] != "complete"]
-    if not unfinished:
-        return None
+    bronze_dates = {row[0] for row in rows}
+    dates = {}
+    for source_date, status, bronze_version in rows:
+        if status == "complete":
+            continue
+        missing = _missing_day_before(source_date, bronze_dates)
+        if missing:
+            raise RuntimeError(
+                f"Bronze has no load for {missing}. "
+                f"Load it with ingest_ga before building {source_date}."
+            )
+        if status == "bronze_not_ready":
+            break
+        dates[source_date] = bronze_version
+    return dates
 
-    source_date, status = unfinished[0]
-    missing = _missing_day_before(source_date, {row[0] for row in rows})
-    if missing:
-        raise RuntimeError(
-            f"Bronze has no load for {missing}. "
-            f"Load it with ingest_ga before building {source_date}."
-        )
-    return None if status == "bronze_not_ready" else source_date
 
-
-def audited_bronze_version(source_date: date) -> datetime:
-    """Return the load time of the Bronze version that passed its audit."""
+def all_dates_complete() -> bool:
+    """Return True when every loaded date is complete, so nothing is being loaded."""
     with _cursor() as cursor:
         cursor.execute(
-            """
-            SELECT status, bronze_ingested_at
-            FROM control.silver_date_status
-            WHERE source_date = %s
-            """,
-            (source_date,),
+            "SELECT coalesce(bool_and(status = 'complete'), false) FROM control.date_status"
         )
-        row = cursor.fetchone()
-
-    if row is None or row[0] == "bronze_not_ready":
-        raise RuntimeError(f"Bronze has no successful audit for {source_date}.")
-    return row[1]
+        return cursor.fetchone()[0]

@@ -1,0 +1,61 @@
+models:
+  - name: agg_daily_channel
+    description: "One row per day, channel and device. Holds counts and sums only, never rates or users."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [session_date, channel_key, device_key]
+      - required_columns:
+          arguments:
+            columns: [session_date, channel_key, device_key, sessions, bounces,
+              pageviews, transactions, purchase_sessions]
+    columns:
+      - {name: session_date, description: "Joins to dim_date."}
+      - {name: channel_key, description: "Joins to dim_channel."}
+      - {name: device_key, description: "Joins to dim_device."}
+      - {name: sessions, description: "Number of sessions."}
+      - {name: bounces, description: "Number of bounced sessions."}
+      - {name: pageviews, description: "Number of pages viewed."}
+      - {name: transactions, description: "Number of orders."}
+      - {name: purchase_sessions, description: "Sessions with an order."}
+      - {name: revenue, description: "Google's session revenue."}
+
+  - name: agg_funnel_daily
+    description: "One row per day, channel and device. A session counts at every step it reached."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [session_date, channel_key, device_key]
+      - required_columns:
+          arguments:
+            columns: [session_date, channel_key, device_key, sessions, view_sessions,
+              cart_sessions, checkout_sessions, purchase_sessions,
+              cart_purchase_sessions]
+    columns:
+      - {name: session_date, description: "Joins to dim_date."}
+      - {name: channel_key, description: "Joins to dim_channel."}
+      - {name: device_key, description: "Joins to dim_device."}
+      - {name: sessions, description: "Number of sessions."}
+      - {name: view_sessions, description: "Sessions with a product view."}
+      - {name: cart_sessions, description: "Sessions with an add to cart."}
+      - {name: checkout_sessions, description: "Sessions that reached checkout."}
+      - {name: purchase_sessions, description: "Sessions with an order."}
+      - {name: cart_purchase_sessions, description: "Sessions with both an add to cart and an order. Used for cart abandonment."}
+
+  - name: agg_product_daily
+    description: "One row per day and product. Products only shown in a list are left out."
+    data_tests:
+      - unique_key:
+          arguments:
+            columns: [session_date, product_key]
+      - required_columns:
+          arguments:
+            columns: [session_date, product_key, product_views, add_to_carts, purchases]
+    columns:
+      - {name: session_date, description: "Joins to dim_date."}
+      - {name: product_key, description: "Joins to dim_product."}
+      - {name: product_views, description: "Number of detail views."}
+      - {name: add_to_carts, description: "Number of times added to the cart."}
+      - {name: purchases, description: "Number of product lines sold."}
+      - {name: quantity, description: "Units sold."}
+      - {name: product_revenue, description: "Goods only. NULL when nothing was sold."}

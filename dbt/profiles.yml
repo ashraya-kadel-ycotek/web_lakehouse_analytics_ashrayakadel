@@ -12,6 +12,10 @@ web_analytics:
       config_options:
         extension_directory: /home/airflow/duckdb-extensions
         autoinstall_known_extensions: "false"
+        # Each DuckDB thread holds a PostgreSQL connection. The default of 8 is used up
+        # on a computer with 8 cores, and the next query then fails. It is set here,
+        # because dbt applies "settings" only after connecting.
+        pg_pool_max_connections: "32"
       extensions: [httpfs, avro, iceberg, postgres, ducklake]
       settings:
         TimeZone: UTC

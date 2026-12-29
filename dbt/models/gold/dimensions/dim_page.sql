@@ -1,0 +1,20 @@
+-- One row per page, with its latest title, plus one Unknown page for sessions
+-- without a landing page.
+with pages as (
+    select page_key, hostname, page_path, page_title, page_path_level_1, session_date
+    from {{ ref('stg_gold_hits') }}
+
+    union all
+
+    select
+        {{ surrogate_key(["'Unknown'", "'Unknown'"]) }},
+        'Unknown', 'Unknown', 'Unknown', 'Unknown', null
+)
+
+select page_key, hostname, page_path, page_title, page_path_level_1
+from pages
+group by page_key, hostname, page_path, page_title, page_path_level_1, session_date
+qualify row_number() over (
+    partition by page_key
+    order by session_date desc nulls last, count(*) desc, page_title, page_path_level_1
+) = 1
