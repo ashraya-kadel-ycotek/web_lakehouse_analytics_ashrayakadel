@@ -1124,7 +1124,7 @@ metrics:
           expression: >-
             SUM(agg_product_daily[quantity])
     ai_context:
-      instructions: "For products that are viewed but not bought, look for total_product_views above 0 and total_units_sold of 0, by product_name."
+      instructions: "For products that are viewed but not bought, look for total_product_views above 0 and total_units_sold of 0, by product_name. Never call these 7 unsold, they were sold under a similar name: Google Men's Weatherblock Shell Jacket Black; Google Women's Weatherblock Shell Jacket Black; Google Women's Performance Full Zip Jacket Black; Google Men's Softshell Jacket Black/Grey; Google Collapsible Duffel; Google Stretch Fit Hat; Yoga Mat."
       synonyms: [units, items sold, quantity sold]
   - name: total_product_revenue
     description: "Money by product in dollars. Goods only."

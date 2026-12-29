@@ -6,11 +6,14 @@ a row, so the history of failures and reruns is kept.
 
 from __future__ import annotations
 
+import logging
 import os
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
 import psycopg2
+
+logger = logging.getLogger(__name__)
 
 
 @contextmanager
@@ -127,30 +130,14 @@ def finish_load(
     return status
 
 
-def _missing_day_before(source_date: date, bronze_dates: set[date]) -> date | None:
-    """Return the previous day if Bronze skipped it, or None.
-
-    It counts as skipped only when its month was already started, so jumping to a
-    new month (August to November) is allowed.
-    """
-    # shortcut: a whole month left out is not noticed, add the planned date range
-    # when the full backfill is scheduled.
-    previous = source_date - timedelta(days=1)
-    month_started = any(
-        day < previous and (day.year, day.month) == (previous.year, previous.month)
-        for day in bronze_dates
-    )
-    return previous if month_started and previous not in bronze_dates else None
-
-
 def dates_to_build() -> dict[date, datetime]:
     """Return every Bronze date that is not complete in Silver and Gold, oldest
     first, with the load time of its Bronze version.
 
-    Dates are built strictly in order. The list stops before a date without usable
-    Bronze data, and a day that was never loaded is an error. A 'running' date is
-    included: transform allows one run at a time, so it belongs to an attempt that
-    crashed.
+    Dates are built strictly in order. The list stops at the first day that failed
+    in Bronze or was never loaded; later days stay in Bronze and wait. A 'running'
+    date is included: transform allows one run at a time, so it belongs to an
+    attempt that crashed.
     """
     with _cursor() as cursor:
         cursor.execute(
@@ -162,20 +149,19 @@ def dates_to_build() -> dict[date, datetime]:
         )
         rows = cursor.fetchall()
 
-    bronze_dates = {row[0] for row in rows}
     dates = {}
+    # Nothing is known about days before the first loaded one.
+    expected = rows[0][0] if rows else None
     for source_date, status, bronze_version in rows:
-        if status == "complete":
-            continue
-        missing = _missing_day_before(source_date, bronze_dates)
-        if missing:
-            raise RuntimeError(
-                f"Bronze has no load for {missing}. "
-                f"Load it with ingest_ga before building {source_date}."
+        if source_date != expected or status == "bronze_not_ready":
+            logger.warning(
+                "Waiting for Bronze to load %s. Later days are not built until then.",
+                expected,
             )
-        if status == "bronze_not_ready":
             break
-        dates[source_date] = bronze_version
+        if status != "complete":
+            dates[source_date] = bronze_version
+        expected = source_date + timedelta(days=1)
     return dates
 
 

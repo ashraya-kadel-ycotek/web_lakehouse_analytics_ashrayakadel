@@ -1,9 +1,9 @@
 # Technical decisions
 
-A short record of what was decided and why. Last updated: 28 December 2026.
+A short record of what was decided and why. Last updated: 29 December 2026.
 
-The rules were designed on 1 to 7 August 2016 and tested again on 1 to 7 November 2016.
-The pilot week is now November: 25,404 sessions, 216 orders, $27,232.04 revenue. Other figures below come from the August week unless stated.
+The rules were designed on 1 to 7 August 2016, tested again on 1 to 7 November 2016, and then used for all four months.
+Figures below come from the August week unless stated.
 
 
 ## Technology
@@ -29,6 +29,8 @@ The pilot week is now November: 25,404 sessions, 216 orders, $27,232.04 revenue.
 | Reloading a date replaces that date | Loading a day twice gives the same result, not double the rows |
 | Store data in one partition per month | The guide asks for it, and small files of the same month can later be merged. Reloading one day replaces only that day |
 | Count the rows of every load | If BigQuery has 1,711 rows, Bronze must have 1,711 too. Otherwise the load fails |
+| `ingest_ga` is started by hand for now | We load only four past months. A daily schedule would ask for today's date, which the sample does not have, so every new run would fail |
+| Bronze keeps loading when a day fails or is missing | Each day is an independent copy, so one bad day should not block the others |
 
 ## Silver
 
@@ -71,8 +73,9 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 
 | Decision | Why |
 |---|---|
-| One `transform` run builds all waiting dates | Required by the guide, and faster than one run per date |
+| One `transform` run builds all waiting dates | Required by the guide, and faster than one run per date. 120 days take about 4 minutes. After a large load with `transform` paused, start it once by hand |
 | Silver first, then dimensions, facts and aggregates | Each step needs the one before it |
+| The tasks of `transform` are shown in groups: `silver`, and `gold` with `load_star_schema` inside | Easier to read. The order of the tasks did not change |
 | Every layer is built, tested and audited | A date is complete only when 3 Silver and 4 Gold tables pass |
 | Later dates stop when a date fails | See the next section |
 | Facts are replaced by date, dimensions are rebuilt | Reloading an old date cannot bring back an old name |
@@ -155,6 +158,7 @@ An aggregate is a small table with the totals already added up, one row per day 
 
 **How it works**
 - A failed Bronze load, a failed check, a wrong row count or a day that was never loaded all stop the dates after it.
+- Example: Bronze has 4, 5, 6, 8 and 9 November. Silver builds 4, 5 and 6, then waits. When 7 is loaded, it builds 7, 8 and 9.
 - Every result is recorded in `control.load_audit`.
 - Failed dates are found again automatically by the next run.
 
@@ -184,7 +188,7 @@ We first planned August to November 2016, then compared both ranges in full and 
 | Orders | 4,019 | 3,851 |
 | Sessions with an order but no amount | 37 | 0 |
 | Days without orders | 1 | 0 |
-| Tax and shipping inside revenue | August 22%, September 9%, then none | In 1 order only |
+| Tax and shipping inside revenue | August 22%, September 9%, then none | None |
 
 **Main reason:** revenue must mean the same thing in every month. From August to October, Google's revenue falls 34%, but only 16% when we compare goods with goods. The rest is Google changing what it counts.
 
@@ -193,6 +197,8 @@ We first planned August to November 2016, then compared both ranges in full and 
 **The price:** 168 fewer orders (4%).
 
 **Loaded on 28 December 2026:** all 120 days, in all three layers. Sessions, orders and revenue equal BigQuery on every day.
+
+**Loaded again on 29 December 2026:** the whole pipeline ran again for all 120 days. All 19 tables came out identical.
 
 | Month | Sessions | Orders | Revenue |
 |---|---|---|---|
@@ -213,9 +219,11 @@ We first planned August to November 2016, then compared both ranges in full and 
 - **The load gives 11 warnings for 23 February 2017, and that is expected.** On that day Google copied one item's price and quantity to every item in 11 orders. Example: two hoodies at $44.79 were recorded at $1.59, the price of a sticker in the same order. The order amounts are right, so revenue is right. Only the product revenue of these orders is wrong.
 - **A visitor is a browser**, not a person.
 - **City is often unknown**, so reports should use country.
+- **182 large orders (100 or more units) make 34% of product revenue.** The typical order is $52, the average $136.
+- **Half of the November visits came from Social**, mostly YouTube, and bought almost nothing. This makes November's conversion look low.
+- **Some products are viewed under one name and sold under another.** 7 of the 31 products that look "viewed but never bought" were sold, for example Yoga Mat as Yoga Mat Purple. We mark them in the report and keep the product table as Google sends it.
 
 ## Still open
 
-- Schedule for `ingest_ga`, and whether Bronze should also stop after a failed date
 - Failure notifications
 - The Power BI report

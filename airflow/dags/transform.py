@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
 
-from airflow.sdk import Asset, dag, get_current_context, task
+from airflow.sdk import Asset, TaskGroup, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException
 
 from control.load_audit import dates_to_build
@@ -107,24 +107,23 @@ def transform():
 
     dates = find_dates()
 
-    silver_tested = test.override(task_id="test_silver")("silver", dates)
-    silver_audited = audit.override(task_id="audit_silver")("silver", dates, silver_tested)
+    # Groups only tidy the Airflow page. prefix_group_id=False keeps the task names
+    # short, so the history of earlier runs stays connected.
+    with TaskGroup("silver", prefix_group_id=False) as silver:
+        tested = test.override(task_id="test_silver")("silver", dates)
+        audited = audit.override(task_id="audit_silver")("silver", dates, tested)
+        build_silver(dates) >> tested >> audited
 
-    gold_tested = test.override(task_id="test_gold")("gold", dates)
-    gold_audited = audit.override(task_id="audit_gold", outlets=[GOLD_ASSET])(
-        "gold", dates, gold_tested
-    )
+    with TaskGroup("gold", prefix_group_id=False) as gold:
+        with TaskGroup("load_star_schema", prefix_group_id=False) as load:
+            load_dimensions(dates) >> load_facts(dates) >> load_aggregates(dates)
+        tested = test.override(task_id="test_gold")("gold", dates)
+        audited = audit.override(task_id="audit_gold", outlets=[GOLD_ASSET])(
+            "gold", dates, tested
+        )
+        load >> tested >> audited
 
-    (
-        build_silver(dates)
-        >> silver_tested
-        >> silver_audited
-        >> load_dimensions(dates)
-        >> load_facts(dates)
-        >> load_aggregates(dates)
-        >> gold_tested
-        >> gold_audited
-    )
+    dates >> silver >> gold
 
 
 transform()

@@ -103,7 +103,7 @@ models:
                 values: [0, 1, 2, 3, 4, 5, 6, 7, 8]
                 quote: false
       - {name: transaction_id, description: Order ID. Can repeat. Never use it to remove duplicates.}
-      - {name: transaction_revenue, description: "Order revenue on this hit, including tax and shipping."}
+      - {name: transaction_revenue, description: "Order revenue on this hit. Goods only, except from 5 August to about 14 September 2016, when Google included tax and shipping."}
       - {name: transaction_tax, description: Order tax.}
       - {name: transaction_shipping, description: Order shipping cost.}
       - {name: _batch_id, description: Bronze load that supplied the row.}

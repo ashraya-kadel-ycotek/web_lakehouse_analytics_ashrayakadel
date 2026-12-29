@@ -57,20 +57,26 @@ def test_failed_bronze_date_blocks_later_dates(to_build):
     ) == [date(2016, 8, 6)]
 
 
-def test_skipped_day_is_an_error(to_build):
-    with pytest.raises(RuntimeError, match="no load for 2016-08-08"):
-        to_build((date(2016, 8, 7), "complete"), (date(2016, 8, 9), "pending"))
+def test_days_after_a_missing_day_wait(to_build, caplog):
+    loaded = [(date(2016, 11, day), "pending") for day in (4, 5, 6, 8, 9)]
+    assert to_build(*loaded) == [date(2016, 11, day) for day in (4, 5, 6)]
+    assert "Waiting for Bronze to load 2016-11-07" in caplog.text
 
 
-def test_skipped_last_day_of_month_is_an_error(to_build):
-    with pytest.raises(RuntimeError, match="no load for 2016-11-30"):
-        to_build((date(2016, 11, 29), "complete"), (date(2016, 12, 1), "pending"))
+def test_waiting_days_are_built_once_the_missing_day_is_loaded(to_build):
+    done = [(date(2016, 11, day), "complete") for day in (4, 5, 6)]
+    waiting = [(date(2016, 11, day), "pending") for day in (7, 8, 9)]
+    assert to_build(*done, *waiting) == [date(2016, 11, day) for day in (7, 8, 9)]
 
 
-def test_jump_to_a_new_month_is_allowed(to_build):
+def test_a_missing_first_day_of_a_month_is_noticed(to_build):
     assert to_build(
-        (date(2016, 8, 7), "complete"), (date(2016, 11, 1), "pending")
-    ) == [date(2016, 11, 1)]
+        (date(2016, 11, 30), "pending"), (date(2016, 12, 2), "pending")
+    ) == [date(2016, 11, 30)]
+
+
+def test_no_loaded_days_means_nothing_to_build(to_build):
+    assert to_build() == []
 
 
 @pytest.fixture
