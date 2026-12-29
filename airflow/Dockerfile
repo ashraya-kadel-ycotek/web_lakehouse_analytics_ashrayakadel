@@ -21,3 +21,13 @@ RUN /home/airflow/dbt-venv/bin/python -c "\
 import duckdb; \
 connection = duckdb.connect(config={'extension_directory': '/home/airflow/duckdb-extensions'}); \
 [connection.install_extension(name) for name in ('httpfs', 'avro', 'iceberg', 'postgres', 'ducklake')]"
+
+# The official Ossie validator, at the version the Power BI converter is tested with.
+# semantic/check_model.py reads the version from here.
+ARG OSSIE_COMMIT=0d83b6dcdb5e958756524e91cdc99176821d365f
+RUN mkdir /home/airflow/ossie \
+    && curl -fsSL "https://codeload.github.com/apache/ossie/tar.gz/${OSSIE_COMMIT}" \
+        | tar -xz --strip-components=1 -C /home/airflow/ossie \
+    && python -m venv /home/airflow/ossie-venv \
+    && /home/airflow/ossie-venv/bin/pip install --no-cache-dir \
+        "jsonschema==4.26.0" "pyyaml==6.0.3" "sqlglot==30.29.0"

@@ -3,9 +3,10 @@
 {% macro unknown(column) -%}
     case
         when {{ column }} is null or trim({{ column }}) in (
-            '', '(not set)', '(not provided)', 'not available in demo dataset',
-            '${escCatTitle}', '${productitem.product.origCatName}'
-        ) then 'Unknown'
+            '', '(not set)', '(not provided)', 'not available in demo dataset'
+        )
+            -- Website template text that was never filled in: ${escCatTitle}
+            or contains({{ column }}, '${') then 'Unknown'
         else {{ column }}
     end
 {%- endmacro %}

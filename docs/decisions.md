@@ -59,8 +59,10 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | Midnight visits | Two sessions | This is how Google counts them | Merge them |
 | Channel | Google's channel gets the credit. Its "direct" flag is kept separately | Matches Google. 32% of revenue is flagged direct but credited to another channel | Move flagged visits to Direct |
 | Missing text | Shown as "Unknown". `(direct)` and `(none)` stay | Those two mean direct traffic, which is known | Keep every placeholder |
+| Website template text | Any text that contains `${` is shown as "Unknown". Silver keeps the original | The website sometimes sent `${escCatTitle}` instead of a category: 21,702 product rows. A rule also catches new ones | List each text by hand, or clean it in Silver |
 | Changing details | Keep only the latest value | No business question needs the old ones | Keep full history |
-| Keys | The same text hash as Silver | The same values always give the same key | Whole numbers |
+| Keys | A 64-bit whole number made from an MD5 hash. | The same values always give the same key. `fct_sessions` in PostgreSQL shrinks from 84 to 43 MB | Text hash: twice the size. Counting 1, 2, 3: numbers can move when the dimensions are rebuilt |
+| `session_key` stays text | It is made in Silver and links no tables in Power BI, so a number would save little there. The same key in Silver and Gold also makes a session easy to trace | Whole number: Silver and Gold would both have to be rebuilt |
 | Landing page | The page Google marked as the entrance | In 71 sessions it is not the first hit | First hit |
 | Calendar | Every day of 2016 and 2017 | Power BI needs full years | Loaded dates only |
 | Revenue | Google's session total, unchanged | It must match BigQuery | Correct it ourselves |
@@ -75,6 +77,41 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | Later dates stop when a date fails | See the next section |
 | Facts are replaced by date, dimensions are rebuilt | Reloading an old date cannot bring back an old name |
 | Load November 2016 to February 2017 | Revenue means the same thing in all four months. See below |
+
+## Semantic layer
+
+| Decision | Why | Alternative |
+|---|---|---|
+| One Apache Ossie file holds every metric | One definition, so Power BI, SQL and the AI assistant give the same number | Formulas in each tool |
+| Ossie `0.3.0.dev0`, frozen to one exact copy | It is the only version that allows Power BI formulas (DAX) and passes column types on. There is no official release yet | 0.1.1: rejects DAX |
+| Write each metric in SQL and in DAX | The converter cannot translate every formula. Two of seven metrics came out empty in our test | SQL only |
+| Write DAX in the Ossie file, never in Power BI | A formula made in Power BI is lost when the model is generated again, and the AI assistant would not know it | Measures in Power BI |
+| Divide totals, never average percentages | The average of daily rates is not the monthly rate | Average the daily rates |
+| "Nobody bought" is 0%, "no data" is empty | They mean different things. SQL and DAX must agree on both | Leave it to each tool |
+| Conditions in DAX use `KEEPFILTERS` | A metric must respect what the user selected | Plain `CALCULATE` |
+| Power BI gets 12 of the 15 Gold tables. Left out: `fct_hits`, `fct_product_events` and `dim_ecommerce_action` | The two facts have 6 million detail rows that no metric uses, and the dimension links only to them. The AI assistant can still read them in Gold | Copy everything |
+| Check the Ossie file before it is used | A wrong column name passes the official check. Our own checks stop it, and also compare the file with Gold and with the Power BI model | Trust the official check |
+| Compare months only month by month | November has nothing before it, so its change is empty | Show 0% |
+
+**Tested from end to end:** one formula in the Ossie file gives $522,574.73 in Gold, in PostgreSQL and in Power BI Desktop. For eight metrics, SQL and DAX also give the same result in all four months.
+
+## Publish to PostgreSQL
+
+`check_no_load_is_open > check_ossie_model > load_new_tables > compare_with_gold > swap_tables`
+
+It starts by itself when the Gold audit passes.
+
+| Decision | Why | Alternative |
+|---|---|---|
+| Load the new tables next to the old ones, then swap all 12 at once | Power BI never sees a mix. If a step fails, the old data stays | Replace them one by one |
+| Copy everything every time | Only 76 MB, and always an exact copy of Gold | Only new dates: old rows could be left behind |
+| The official Ossie check runs inside `publish` | A broken file can never be published | Only before a commit: easy to forget |
+| Compare the row counts of all tables and the results of all 21 metrics | A wrong amount does not change a row count | Only row counts |
+| No indexes | Power BI loads whole tables | Add them: slower copy, no gain |
+| Each publish is recorded in Airflow | It copies everything at once, and our audit table works per date | A separate table |
+| Skipped while a load is open or failed | Gold may then hold untested data | Publish anyway |
+
+Maintenance does not need the Ossie file: it changes files, not tables, columns or values. It already fails if any value changes.
 
 ## Weekly maintenance
 
@@ -181,4 +218,4 @@ We first planned August to November 2016, then compared both ranges in full and 
 
 - Schedule for `ingest_ga`, and whether Bronze should also stop after a failed date
 - Failure notifications
-- The `publish` step for Power BI
+- The Power BI report

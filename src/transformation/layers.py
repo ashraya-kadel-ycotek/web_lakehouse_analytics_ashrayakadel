@@ -112,10 +112,16 @@ def test_layer(layer: str, dates: list[date]) -> None:
     )
 
 
+def run_operation(macro: str, arguments: dict) -> str:
+    """Run a dbt macro that is not about single dates and return its output."""
+    return _run_dbt(
+        ["--quiet", "run-operation", macro, "--args", json.dumps(arguments)], []
+    )
+
+
 def clean_lake(older_than: datetime) -> None:
     """Merge small Silver and Gold files and remove versions older than a time."""
-    arguments = json.dumps({"older_than": older_than.isoformat(sep=" ")})
-    _run_dbt(["--quiet", "run-operation", "clean_lake", "--args", arguments], [])
+    run_operation("clean_lake", {"older_than": older_than.isoformat(sep=" ")})
 
 
 def read_row_counts(layer: str, dates: list[date]) -> dict[tuple[str, str], dict]:

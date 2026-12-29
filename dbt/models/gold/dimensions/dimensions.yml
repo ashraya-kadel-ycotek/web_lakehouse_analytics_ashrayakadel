@@ -28,7 +28,7 @@ models:
             columns: [visitor_key, full_visitor_id, first_seen_date, last_seen_date,
               first_channel, lifetime_sessions, is_purchaser]
     columns:
-      - {name: visitor_key, description: "MD5 of the visitor ID. Primary key."}
+      - {name: visitor_key, description: "Integer made from the MD5 hash of the visitor ID. Primary key."}
       - {name: full_visitor_id, description: "Pseudonymous browser ID. Always text."}
       - {name: first_seen_date, description: "First loaded date with a session."}
       - {name: last_seen_date, description: "Last loaded date with a session."}
@@ -47,7 +47,7 @@ models:
             columns: [channel_key, channel_grouping, traffic_source, traffic_medium,
               campaign, keyword, ad_content, is_paid]
     columns:
-      - {name: channel_key, description: "MD5 of the six channel details. Primary key."}
+      - {name: channel_key, description: "Integer made from the MD5 hash of the six channel details. Primary key."}
       - {name: channel_grouping, description: "Marketing channel that Google credits. Use this for channel reports."}
       - {name: traffic_source, description: "Where the visit came from. Do not use it to find direct visits."}
       - {name: traffic_medium, description: "Type of traffic. (none) means direct traffic."}
@@ -66,7 +66,7 @@ models:
           arguments:
             columns: [device_key, device_category, browser, operating_system, is_mobile]
     columns:
-      - {name: device_key, description: "MD5 of device type, browser and operating system. Primary key."}
+      - {name: device_key, description: "Integer made from the MD5 hash of device type, browser and operating system. Primary key."}
       - {name: device_category, description: "desktop, mobile or tablet."}
       - {name: browser, description: "Browser name."}
       - {name: operating_system, description: "Operating system name."}
@@ -83,7 +83,7 @@ models:
             columns: [geography_key, continent, sub_continent, country, region, metro,
               city]
     columns:
-      - {name: geography_key, description: "MD5 of country, region, metro and city. Primary key."}
+      - {name: geography_key, description: "Integer made from the MD5 hash of country, region, metro and city. Primary key."}
       - {name: continent, description: "Continent."}
       - {name: sub_continent, description: "Sub-continent."}
       - {name: country, description: "Country."}
@@ -101,7 +101,7 @@ models:
           arguments:
             columns: [page_key, hostname, page_path, page_title, page_path_level_1]
     columns:
-      - {name: page_key, description: "MD5 of host name and page path. Primary key."}
+      - {name: page_key, description: "Integer made from the MD5 hash of host name and page path. Primary key."}
       - {name: hostname, description: "Website host name."}
       - {name: page_path, description: "Page address without the host name."}
       - {name: page_title, description: "Latest page title."}
@@ -118,7 +118,7 @@ models:
             columns: [product_key, product_sku, product_name, product_category,
               product_brand]
     columns:
-      - {name: product_key, description: "MD5 of the SKU. Primary key."}
+      - {name: product_key, description: "Integer made from the MD5 hash of the SKU. Primary key."}
       - {name: product_sku, description: "Product code."}
       - {name: product_name, description: "Latest product name."}
       - {name: product_category, description: "Category the product name was most often clicked, viewed or added to cart from. If there is none, the category on the sale. A brand page is used only when nothing else is known. Otherwise Unknown."}

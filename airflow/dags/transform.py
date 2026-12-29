@@ -15,6 +15,8 @@ from transformation.layers import (
 
 # The same asset that ingest_ga updates after a successful audit.
 BRONZE_ASSET = Asset("iceberg://ga_raw/ga_sessions")
+# Updated after a successful Gold audit; publish waits for it.
+GOLD_ASSET = Asset("ducklake://lake/gold")
 
 
 def _bronze_versions(dates: dict[str, str]) -> dict[date, datetime]:
@@ -109,7 +111,9 @@ def transform():
     silver_audited = audit.override(task_id="audit_silver")("silver", dates, silver_tested)
 
     gold_tested = test.override(task_id="test_gold")("gold", dates)
-    gold_audited = audit.override(task_id="audit_gold")("gold", dates, gold_tested)
+    gold_audited = audit.override(task_id="audit_gold", outlets=[GOLD_ASSET])(
+        "gold", dates, gold_tested
+    )
 
     (
         build_silver(dates)

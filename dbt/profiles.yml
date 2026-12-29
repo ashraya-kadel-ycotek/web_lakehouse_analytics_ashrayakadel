@@ -36,6 +36,13 @@ web_analytics:
           database: "{{ env_var('CONTROL_DB_NAME') }}"
           user: "{{ env_var('CONTROL_DB_USER') }}"
           password: "{{ env_var('CONTROL_DB_PASSWORD') }}"
+        # Used only by the publish macros.
+        - type: postgres
+          name: serving_db
+          host: "{{ env_var('SERVING_DB_HOST') }}"
+          database: "{{ env_var('SERVING_DB_NAME') }}"
+          user: "{{ env_var('SERVING_DB_USER') }}"
+          password: "{{ env_var('SERVING_DB_PASSWORD') }}"
         - type: ducklake
           name: ducklake_lake
           metadata_path: ""
