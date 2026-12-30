@@ -124,7 +124,7 @@ models:
       - {name: product_sku, description: "Product code."}
       - {name: product_name, description: "Latest product name."}
       - {name: product_category, description: "Category the product name was most often clicked, viewed or added to cart from. If there is none, the category on the sale. A brand page is used only when nothing else is known. Otherwise Unknown."}
-      - {name: product_brand, description: "Latest brand. Unknown on every pilot row."}
+      - {name: product_brand, description: "Latest brand. Unknown for almost all products, so do not report by brand."}
       - {name: category_short, description: "Last part of product_category, for charts: Home/Apparel/ is Apparel."}
 
   - name: dim_ecommerce_action
