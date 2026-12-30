@@ -95,9 +95,10 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | Conditions in DAX use `KEEPFILTERS` | A metric must respect what the user selected | Plain `CALCULATE` |
 | Power BI gets all 15 Gold tables | New business questions can be answered later, such as products by channel. Cost: 1 GB in PostgreSQL instead of 76 MB, and a slower refresh | Only 12 tables, without `fct_hits` and `fct_product_events` |
 | Check the Ossie file before it is used | A wrong column name passes the official check. Our own checks stop it, and also compare the file with Gold and with the Power BI model | Trust the official check |
+| Bounce rate and cart abandonment say "lower is better" in their notes | Otherwise the AI assistant could call a rise good news | Leave it to the AI |
 | Compare months only month by month | November has nothing before it, so its change is empty | Show 0% |
 
-**Tested from end to end:** one formula in the Ossie file gives $522,574.73 in Gold, in PostgreSQL and in Power BI Desktop. For eight metrics, SQL and DAX also give the same result in all four months.
+**Tested from end to end:** one formula in the Ossie file gives $522,574.73 in Gold, in PostgreSQL and in Power BI Desktop. SQL and DAX give the same result for all 25 metrics, in all four months, for all visits, only Referral and only mobile: 300 values compared, 0 different.
 
 ## Power BI report
 
@@ -108,15 +109,21 @@ Three pages: Executive Overview, Acquisition & Audience, Conversion & Product Pe
 | Saved as a Power BI project (`.pbip`) | Text files, so Git shows every change. The guide asks for it | One `.pbix` file |
 | The model stays in one file, `model.bim` | Our script generates and checks this file, and Power BI cannot undo an upgrade. The numbers are the same | TMDL, the newer format: better if we edited the model by hand |
 | Only one month can be selected | A change against last month means nothing for several months. All four would show +28.6% | A free date range |
-| The month before stands next to the selected one: selected, previous, change, % change | One generated table (a calculation group) does this for every metric, so no formula is written twice | Ten more metrics in the Ossie file |
+| Cards show the value of the month. A matrix shows the month before, the change and the % change | Each number appears once. One generated table (a calculation group) compares every metric, so no formula is written twice | Ten more metrics in the Ossie file |
 | Trend lines always show all four months | One selected month would be a single dot | Follow the month filter |
 | Month, channel and device filters are on all pages and synced | A choice on one page still applies on the next, so the pages can be compared | Separate filters per page |
 | No campaign filter | 96% of the February visits have no campaign name. Campaigns can still be opened under each channel | A campaign filter |
 | No product or category filter on the funnel page | The funnel counts visits, not products, so it would not change. A click on a category filters the product table | A filter that changes only half of the page |
-| The 10 biggest categories, with short names | February has 38 categories with sales | All categories |
+| The 10 biggest categories, with short names. They open to show their products | February has 38 categories with sales, and the question is which products sell | All categories, or a second chart |
+| The funnel by channel and device shows rates, not buyers | Buyers by channel are already on the page before | Repeat the counts |
 | Product metrics read the detailed product table | The daily product table has no channel or device, so those filters would not work | Add both to the daily table |
 | "Viewed but never bought" always covers all four months | 35 of the 55 products on the February list were bought in another month | Follow the month filter |
 | 7 renamed products are left out of that table, with a note | They were sold under another name, so "never bought" would be wrong | Mark them |
+| One reset button per page, made with a bookmark | It returns to February and also clears clicked bars | The built-in "Clear all slicers" button: reported as unreliable for single-choice filters |
+| Arrow buttons between the pages | A clear order in a presentation | Page tabs |
+| Green means better, red means worse. For the bounce rate, a rise is red | A higher bounce rate is bad: more visits leave at once | Green for every rise |
+| Tables on page 2 are shaded with fixed limits, for example bounce rate from 60% is always the darkest amber | The same number always has the same colour, whatever is filtered | A smooth scale, which changes with the filter |
+| Teal colours with amber lines, in one theme file | Calm and readable, and a colour is changed in one place | Two other palettes |
 | Countries are shown with bounce rate and conversion | The question is how country affects them, not only how many visits come | A chart of visits |
 
 ## Publish to PostgreSQL
@@ -130,7 +137,7 @@ It starts by itself when the Gold audit passes.
 | Load the new tables next to the old ones, then swap all 15 at once | Power BI never sees a mix. If a step fails, the old data stays | Replace them one by one |
 | Copy everything every time | Always an exact copy of Gold. All 15 tables take about 90 seconds | Only new dates: old rows could be left behind |
 | The official Ossie check runs inside `publish` | A broken file can never be published | Only before a commit: easy to forget |
-| Compare the row counts of all tables and the results of all 24 metrics | A wrong amount does not change a row count | Only row counts |
+| Compare the row counts of all tables and the results of all 25 metrics | A wrong amount does not change a row count | Only row counts |
 | No indexes | Power BI loads whole tables | Add them: slower copy, no gain |
 | Each publish is recorded in Airflow | It copies everything at once, and our audit table works per date | A separate table |
 | Skipped while a load is open or failed | Gold may then hold untested data | Publish anyway |
