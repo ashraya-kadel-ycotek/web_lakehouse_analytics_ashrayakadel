@@ -53,6 +53,12 @@ datasets:
         description: "Year."
         datatype: Integer
         expression: {sql: year}
+      - name: month_label
+        description: "Year and month as text, such as 2017-02 (February). Sorts in date order."
+        datatype: String
+        expression: {sql: month_label}
+        ai_context:
+          synonyms: [month name, year and month]
       - name: is_weekend
         description: "True on Saturday and Sunday."
         datatype: Boolean
@@ -283,6 +289,13 @@ datasets:
         description: "Latest brand. Unknown on every pilot row."
         datatype: String
         expression: {sql: product_brand}
+      - name: category_short
+        description: "Last part of product_category, for charts: Home/Apparel/ is Apparel."
+        datatype: String
+        expression: {sql: category_short}
+        ai_context:
+          instructions: "Two categories can share a short name. Use product_category to tell them apart."
+          synonyms: [short category, category name]
 
   - name: dim_ecommerce_action
     description: "Google's fixed list of ecommerce actions."
@@ -459,7 +472,7 @@ datasets:
     source: analytics_serving.gold.fct_product_events
     primary_key: [session_key, hit_number, product_position]
     ai_context:
-      instructions: "5 million rows, and 93% are products only shown in a list. For product totals use agg_product_daily."
+      instructions: "5 million rows, and 93% are products only shown in a list. Main table for product views, units and product revenue, also by channel, device or country."
     fields:
       - name: session_key
         description: "Session the product belongs to."
@@ -714,7 +727,7 @@ datasets:
     source: analytics_serving.gold.agg_product_daily
     primary_key: [session_date, product_key]
     ai_context:
-      instructions: "Main table for product views, units and product revenue."
+      instructions: "Ready-made daily totals. It has no channel, device or country, so the product metrics read fct_product_events."
     fields:
       - name: session_date
         description: "Joins to dim_date."
@@ -1089,16 +1102,70 @@ metrics:
             KEEPFILTERS(fct_sessions[has_checkout] = TRUE())), 0)
     ai_context:
       synonyms: [checkout visits]
+  - name: view_to_cart_rate
+    description: "Visits that added to the cart, as a share of visits that viewed a product."
+    datatype: Decimal
+    expression:
+      sql: >-
+        COUNT(CASE WHEN fct_sessions.has_add_to_cart THEN
+        fct_sessions.session_key END) / NULLIF(COUNT(CASE WHEN
+        fct_sessions.has_product_view THEN fct_sessions.session_key END), 0)
+      nonportable_dialects:
+        - dialect: DAX
+          expression: >-
+            DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions),
+            KEEPFILTERS(fct_sessions[has_add_to_cart] = TRUE())), 0),
+            CALCULATE(COUNTROWS(fct_sessions),
+            KEEPFILTERS(fct_sessions[has_product_view] = TRUE())))
+    ai_context:
+      instructions: "Compares two counts of visits. It can pass 100% for a small group, because Google does not record every step of every visit."
+      synonyms: [view to cart, add to cart rate]
+  - name: cart_to_checkout_rate
+    description: "Visits that reached checkout, as a share of visits that added to the cart."
+    datatype: Decimal
+    expression:
+      sql: >-
+        COUNT(CASE WHEN fct_sessions.has_checkout THEN fct_sessions.session_key
+        END) / NULLIF(COUNT(CASE WHEN fct_sessions.has_add_to_cart THEN
+        fct_sessions.session_key END), 0)
+      nonportable_dialects:
+        - dialect: DAX
+          expression: >-
+            DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions),
+            KEEPFILTERS(fct_sessions[has_checkout] = TRUE())), 0),
+            CALCULATE(COUNTROWS(fct_sessions),
+            KEEPFILTERS(fct_sessions[has_add_to_cart] = TRUE())))
+    ai_context:
+      instructions: "Compares two counts of visits. It can pass 100% for a small group, because Google does not record every step of every visit."
+      synonyms: [cart to checkout, checkout rate]
+  - name: checkout_to_purchase_rate
+    description: "Visits that bought, as a share of visits that reached checkout."
+    datatype: Decimal
+    expression:
+      sql: >-
+        COUNT(CASE WHEN fct_sessions.transactions >= 1 THEN
+        fct_sessions.session_key END) / NULLIF(COUNT(CASE WHEN
+        fct_sessions.has_checkout THEN fct_sessions.session_key END), 0)
+      nonportable_dialects:
+        - dialect: DAX
+          expression: >-
+            DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions),
+            KEEPFILTERS(fct_sessions[transactions] >= 1)), 0),
+            CALCULATE(COUNTROWS(fct_sessions),
+            KEEPFILTERS(fct_sessions[has_checkout] = TRUE())))
+    ai_context:
+      instructions: "Compares two counts of visits. It can pass 100% for a small group, because Google does not record every step of every visit."
+      synonyms: [checkout to purchase, checkout completion]
   - name: total_product_views
     description: "Number of product page views. Google records some views twice."
     datatype: Integer
     expression:
       sql: >-
-        SUM(agg_product_daily.product_views)
+        SUM(fct_product_events.product_views)
       nonportable_dialects:
         - dialect: DAX
           expression: >-
-            SUM(agg_product_daily[product_views])
+            SUM(fct_product_events[product_views])
     ai_context:
       synonyms: [product views, views of a product]
   - name: total_add_to_carts
@@ -1106,11 +1173,11 @@ metrics:
     datatype: Integer
     expression:
       sql: >-
-        SUM(agg_product_daily.add_to_carts)
+        SUM(fct_product_events.add_to_carts)
       nonportable_dialects:
         - dialect: DAX
           expression: >-
-            SUM(agg_product_daily[add_to_carts])
+            SUM(fct_product_events[add_to_carts])
     ai_context:
       synonyms: [added to cart]
   - name: total_units_sold
@@ -1118,11 +1185,11 @@ metrics:
     datatype: Integer
     expression:
       sql: >-
-        SUM(agg_product_daily.quantity)
+        SUM(fct_product_events.quantity)
       nonportable_dialects:
         - dialect: DAX
           expression: >-
-            SUM(agg_product_daily[quantity])
+            SUM(fct_product_events[quantity])
     ai_context:
       instructions: "For products that are viewed but not bought, look for total_product_views above 0 and total_units_sold of 0, by product_name. Never call these 7 unsold, they were sold under a similar name: Google Men's Weatherblock Shell Jacket Black; Google Women's Weatherblock Shell Jacket Black; Google Women's Performance Full Zip Jacket Black; Google Men's Softshell Jacket Black/Grey; Google Collapsible Duffel; Google Stretch Fit Hat; Yoga Mat."
       synonyms: [units, items sold, quantity sold]
@@ -1131,11 +1198,11 @@ metrics:
     datatype: Decimal
     expression:
       sql: >-
-        SUM(agg_product_daily.product_revenue)
+        SUM(fct_product_events.product_revenue)
       nonportable_dialects:
         - dialect: DAX
           expression: >-
-            SUM(agg_product_daily[product_revenue])
+            SUM(fct_product_events[product_revenue])
     ai_context:
       instructions: "Use it only by product or category. It adds up to about 0.1% more than total_revenue, because Google repeats a small amount on some orders."
       synonyms: [product sales, revenue by product]

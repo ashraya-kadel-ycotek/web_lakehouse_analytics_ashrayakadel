@@ -93,11 +93,31 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | Divide totals, never average percentages | The average of daily rates is not the monthly rate | Average the daily rates |
 | "Nobody bought" is 0%, "no data" is empty | They mean different things. SQL and DAX must agree on both | Leave it to each tool |
 | Conditions in DAX use `KEEPFILTERS` | A metric must respect what the user selected | Plain `CALCULATE` |
-| Power BI gets all 15 Gold tables | New business questions can be answered later, such as products by channel. Cost: 1 GB in PostgreSQL instead of 76 MB, and a slower refresh | Leave out `fct_hits` and `fct_product_events`, which no metric uses today |
+| Power BI gets all 15 Gold tables | New business questions can be answered later, such as products by channel. Cost: 1 GB in PostgreSQL instead of 76 MB, and a slower refresh | Only 12 tables, without `fct_hits` and `fct_product_events` |
 | Check the Ossie file before it is used | A wrong column name passes the official check. Our own checks stop it, and also compare the file with Gold and with the Power BI model | Trust the official check |
 | Compare months only month by month | November has nothing before it, so its change is empty | Show 0% |
 
 **Tested from end to end:** one formula in the Ossie file gives $522,574.73 in Gold, in PostgreSQL and in Power BI Desktop. For eight metrics, SQL and DAX also give the same result in all four months.
+
+## Power BI report
+
+Three pages: Executive Overview, Acquisition & Audience, Conversion & Product Performance. Decided, not built yet.
+
+| Decision | Why | Alternative |
+|---|---|---|
+| Saved as a Power BI project (`.pbip`) | Text files, so Git shows every change. The guide asks for it | One `.pbix` file |
+| The model stays in one file, `model.bim` | Our script generates and checks this file, and Power BI cannot undo an upgrade. The numbers are the same | TMDL, the newer format: better if we edited the model by hand |
+| Only one month can be selected | A change against last month means nothing for several months. All four would show +28.6% | A free date range |
+| The month before stands next to the selected one: selected, previous, change, % change | One generated table (a calculation group) does this for every metric, so no formula is written twice | Ten more metrics in the Ossie file |
+| Trend lines always show all four months | One selected month would be a single dot | Follow the month filter |
+| Month, channel and device filters are on all pages and synced | A choice on one page still applies on the next, so the pages can be compared | Separate filters per page |
+| No campaign filter | 96% of the February visits have no campaign name. Campaigns can still be opened under each channel | A campaign filter |
+| No product or category filter on the funnel page | The funnel counts visits, not products, so it would not change. A click on a category filters the product table | A filter that changes only half of the page |
+| The 10 biggest categories, with short names | February has 38 categories with sales | All categories |
+| Product metrics read the detailed product table | The daily product table has no channel or device, so those filters would not work | Add both to the daily table |
+| "Viewed but never bought" always covers all four months | 35 of the 55 products on the February list were bought in another month | Follow the month filter |
+| 7 renamed products are left out of that table, with a note | They were sold under another name, so "never bought" would be wrong | Mark them |
+| Countries are shown with bounce rate and conversion | The question is how country affects them, not only how many visits come | A chart of visits |
 
 ## Publish to PostgreSQL
 
@@ -110,7 +130,7 @@ It starts by itself when the Gold audit passes.
 | Load the new tables next to the old ones, then swap all 15 at once | Power BI never sees a mix. If a step fails, the old data stays | Replace them one by one |
 | Copy everything every time | Always an exact copy of Gold. All 15 tables take about 90 seconds | Only new dates: old rows could be left behind |
 | The official Ossie check runs inside `publish` | A broken file can never be published | Only before a commit: easy to forget |
-| Compare the row counts of all tables and the results of all 21 metrics | A wrong amount does not change a row count | Only row counts |
+| Compare the row counts of all tables and the results of all 24 metrics | A wrong amount does not change a row count | Only row counts |
 | No indexes | Power BI loads whole tables | Add them: slower copy, no gain |
 | Each publish is recorded in Airflow | It copies everything at once, and our audit table works per date | A separate table |
 | Skipped while a load is open or failed | Gold may then hold untested data | Publish anyway |
@@ -140,10 +160,11 @@ An aggregate is a small table with the totals already added up, one row per day 
 | `agg_funnel_daily` | 1,222 | 25,404 sessions |
 | `agg_product_daily` | 1,829 | 269,831 product rows |
 
-- **Technical reason:** reports read a few thousand rows instead of hundreds of thousands. For all four months, the product metrics read 31,113 rows instead of 5 million.
+- **Technical reason:** a daily question reads far fewer rows. For all four months, `agg_product_daily` has 31,113 rows, and its fact table has 5 million.
 - **Data reason:** everyone starts from the same totals. The hard rules, such as leaving out products only shown in a list, are applied once, so nobody can count them by mistake.
 - **Kept honest:** a check on every load compares each aggregate with its fact table.
 - **Limit:** they hold only counts and sums. Rates and users must be calculated later, because they cannot be added up across days.
+- **Not used by the dashboard:** its users filter products by channel and device, which `agg_product_daily` does not have. The metrics therefore read the fact tables. The aggregates serve quick daily questions in SQL.
 
 ## Why later dates stop when a date fails
 
@@ -176,6 +197,7 @@ An aggregate is a small table with the totals already added up, one row per day 
 | Latest category per SKU | Most common category, shared by name | Sales with a category: 97% instead of 50%. Past sales that changed category when a day was added: 0.8% instead of 10% |
 | Dimensions loaded by date | Rebuilt from all loaded dates | Old names cannot return |
 | Airflow 3.4 | 3.3.2 | Already built and tested |
+| Columns of `dim_date` and `dim_product` | One more each: `month_label` and `category_short` | Readable names in the report: `2017-02 (February)`, and `Drinkware` instead of its full path |
 
 `fct_sessions` also has five extra columns: four funnel flags, needed for cart abandonment, and Google's direct flag.
 
@@ -222,7 +244,7 @@ We first planned August to November 2016, then compared both ranges in full and 
 - **City is often unknown**, so reports should use country.
 - **182 large orders (100 or more units) make 34% of product revenue.** The typical order is $52, the average $136.
 - **Half of the November visits came from Social**, mostly YouTube, and bought almost nothing. This makes November's conversion look low.
-- **Some products are viewed under one name and sold under another.** 7 of the 31 products that look "viewed but never bought" were sold, for example Yoga Mat as Yoga Mat Purple. We mark them in the report and keep the product table as Google sends it.
+- **Some products are viewed under one name and sold under another.** 7 of the 31 products that look "viewed but never bought" were sold, for example Yoga Mat as Yoga Mat Purple. The report leaves them out of that list, with a note, and we keep the product table as Google sends it.
 
 ## Still open
 

@@ -7,7 +7,8 @@ models:
             columns: [date_key]
       - required_columns:
           arguments:
-            columns: [date_key, day, iso_week, month, quarter, year, is_weekend]
+            columns: [date_key, day, iso_week, month, quarter, year, month_label,
+              is_weekend]
     columns:
       - {name: date_key, description: "The date. Primary key."}
       - {name: day, description: "Day of the month."}
@@ -15,6 +16,7 @@ models:
       - {name: month, description: "Month number."}
       - {name: quarter, description: "Quarter number."}
       - {name: year, description: "Year."}
+      - {name: month_label, description: "Year and month as text, such as 2017-02 (February). Sorts in date order."}
       - {name: is_weekend, description: "True on Saturday and Sunday."}
 
   - name: dim_visitor
@@ -116,13 +118,14 @@ models:
       - required_columns:
           arguments:
             columns: [product_key, product_sku, product_name, product_category,
-              product_brand]
+              product_brand, category_short]
     columns:
       - {name: product_key, description: "Integer made from the MD5 hash of the SKU. Primary key."}
       - {name: product_sku, description: "Product code."}
       - {name: product_name, description: "Latest product name."}
       - {name: product_category, description: "Category the product name was most often clicked, viewed or added to cart from. If there is none, the category on the sale. A brand page is used only when nothing else is known. Otherwise Unknown."}
       - {name: product_brand, description: "Latest brand. Unknown on every pilot row."}
+      - {name: category_short, description: "Last part of product_category, for charts: Home/Apparel/ is Apparel."}
 
   - name: dim_ecommerce_action
     description: "Google's fixed list of ecommerce actions."

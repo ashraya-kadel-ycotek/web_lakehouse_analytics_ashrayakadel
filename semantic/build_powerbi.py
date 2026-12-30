@@ -35,10 +35,25 @@ DATABASE = "analytics_serving"
 # A level that every current Power BI Desktop can open.
 COMPATIBILITY_LEVEL = 1600
 
+# Up, down and no change.
+CHANGE_FORMAT = "▲ 0.0%;▼ 0.0%;0.0%"
+
+# Any metric, one month earlier. The other columns of the comparison build on it.
+PREVIOUS = "CALCULATE(SELECTEDMEASURE(), DATEADD(dim_date[date_key], -1, MONTH))"
+BOTH_MONTHS = (
+    f"VAR this_month = SELECTEDMEASURE() VAR last_month = {PREVIOUS} "
+    "RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month), "
+)
+SIGNED_FORMAT = (
+    'VAR f = SELECTEDMEASUREFORMATSTRING() RETURN "+" & f & ";-" & f & ";" & f'
+)
+
 
 def number_format(measure: str) -> str:
     """Choose how Power BI shows a metric. Ossie has no number formats."""
-    if measure.endswith(("_rate", "_abandonment", "_change")):
+    if measure.endswith("_change"):
+        return CHANGE_FORMAT
+    if measure.endswith(("_rate", "_abandonment")):
         return "0.00%"
     if measure.endswith(("_revenue", "_value")):
         return "$#,0.00"
@@ -93,6 +108,60 @@ def check_measures(model: dict) -> None:
                 raise SystemExit(f"Metric {measure['name']} has the name of a column.")
 
 
+def month_comparison() -> dict:
+    """Show any metric as Selected, Previous, Change and % Change, side by side.
+
+    This is a calculation group. It holds no formula of a metric, so Ossie stays the
+    only place for those.
+    """
+    items = [
+        ("Selected", "SELECTEDMEASURE()", None),
+        ("Previous", PREVIOUS, None),
+        ("Change", BOTH_MONTHS + "this_month - last_month)", SIGNED_FORMAT),
+        (
+            "% Change",
+            BOTH_MONTHS + "DIVIDE(this_month - last_month, last_month))",
+            f'"{CHANGE_FORMAT}"',
+        ),
+    ]
+    return {
+        "name": "month_comparison",
+        "description": "Compares any metric with the previous month.",
+        "calculationGroup": {
+            "calculationItems": [
+                {
+                    "name": name,
+                    "ordinal": position,
+                    "expression": formula,
+                    **({"formatStringDefinition": {"expression": form}} if form else {}),
+                }
+                for position, (name, formula, form) in enumerate(items)
+            ]
+        },
+        "columns": [
+            {
+                "name": "comparison",
+                "dataType": "string",
+                "sourceColumn": "Name",
+                "sortByColumn": "position",
+            },
+            {
+                "name": "position",
+                "dataType": "int64",
+                "sourceColumn": "Ordinal",
+                "isHidden": True,
+            },
+        ],
+        "partitions": [
+            {
+                "name": "month_comparison",
+                "mode": "import",
+                "source": {"type": "calculationGroup"},
+            }
+        ],
+    }
+
+
 def write_json(path: Path, content: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
@@ -115,6 +184,9 @@ def build_model() -> dict:
             # Marks the date table, which month over month needs.
             table["dataCategory"] = "Time"
 
+    model["tables"].append(month_comparison())
+    # Power BI requires this for a calculation group: only our metrics can be used.
+    model["discourageImplicitMeasures"] = True
     return bim
 
 
