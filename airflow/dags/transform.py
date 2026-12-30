@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from airflow.sdk import Asset, TaskGroup, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException
 
+from control.alerts import log_failure
 from control.load_audit import dates_to_build
 from transformation.layers import (
     DataTestFailure,
@@ -39,6 +40,7 @@ def _bronze_versions(dates: dict[str, str]) -> dict[date, datetime]:
     max_active_tasks=1,
     default_args={
         "owner": "data-engineering",
+        "on_failure_callback": log_failure,
         "retries": 2,
         "retry_delay": timedelta(minutes=5),
         "execution_timeout": timedelta(minutes=45),

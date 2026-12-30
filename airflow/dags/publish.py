@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from airflow.sdk import Asset, dag, task
 
+from control.alerts import log_failure
 from control.load_audit import all_dates_complete
 from semantic_layer import publish as serving
 from semantic_layer.gold_check import check_model_against_gold
@@ -22,6 +23,7 @@ GOLD_ASSET = Asset("ducklake://lake/gold")
     max_active_tasks=1,
     default_args={
         "owner": "data-engineering",
+        "on_failure_callback": log_failure,
         "retries": 2,
         "retry_delay": timedelta(minutes=5),
         "execution_timeout": timedelta(minutes=45),

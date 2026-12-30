@@ -78,6 +78,7 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | The tasks of `transform` are shown in groups: `silver`, and `gold` with `load_star_schema` inside | Easier to read. The order of the tasks did not change |
 | Every layer is built, tested and audited | A date is complete only when 3 Silver and 4 Gold tables pass |
 | Later dates stop when a date fails | See the next section |
+| When a task has failed for good, its log gets one `ALERT` line: DAG, task, day and reason | Easy to find, and no account or password is needed. E-mail or Slack would need both |
 | Facts are replaced by date, dimensions are rebuilt | Reloading an old date cannot bring back an old name |
 | Load November 2016 to February 2017 | Revenue means the same thing in all four months. See below |
 
@@ -225,5 +226,4 @@ We first planned August to November 2016, then compared both ranges in full and 
 
 ## Still open
 
-- Failure notifications
 - The Power BI report
