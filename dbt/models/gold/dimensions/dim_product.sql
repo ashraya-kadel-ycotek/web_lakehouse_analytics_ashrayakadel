@@ -90,22 +90,30 @@ full_categories as (
         partition by split_part(rtrim(product_category, '/'), '/', -1)
         order by sum(row_count) desc, product_category
     ) = 1
+),
+
+products_with_category as (
+    select
+        {{ surrogate_key(['latest.product_sku']) }} as product_key,
+        latest.product_sku,
+        latest.product_name,
+        coalesce(
+            opened.product_category,
+            full_categories.product_category,
+            sold.product_category,
+            brands.product_category,
+            'Unknown'
+        ) as product_category,
+        latest.product_brand
+    from latest
+    left join opened using (product_name)
+    left join sold on latest.product_name = sold.product_name
+    left join brands on latest.product_name = brands.product_name
+    left join full_categories on sold.product_category = full_categories.label
 )
 
 select
-    {{ surrogate_key(['latest.product_sku']) }} as product_key,
-    latest.product_sku,
-    latest.product_name,
-    coalesce(
-        opened.product_category,
-        full_categories.product_category,
-        sold.product_category,
-        brands.product_category,
-        'Unknown'
-    ) as product_category,
-    latest.product_brand
-from latest
-left join opened using (product_name)
-left join sold on latest.product_name = sold.product_name
-left join brands on latest.product_name = brands.product_name
-left join full_categories on sold.product_category = full_categories.label
+    *,
+    -- The last part of the path: "Home/Apparel/Men's/" becomes "Men's".
+    split_part(rtrim(product_category, '/'), '/', -1) as category_short
+from products_with_category

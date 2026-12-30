@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from airflow.sdk import Asset, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException
 
+from control.alerts import log_failure
 from control.load_audit import finish_load, start_load
 from ingestion.ga_bronze import (
     TABLE_NAME,
@@ -31,6 +32,7 @@ def _run_details():
     max_active_tasks=1,
     default_args={
         "owner": "data-engineering",
+        "on_failure_callback": log_failure,
         "retries": 2,
         "retry_delay": timedelta(minutes=5),
         "execution_timeout": timedelta(minutes=30),

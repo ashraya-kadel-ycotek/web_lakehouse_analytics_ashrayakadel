@@ -37,6 +37,7 @@ build/
 
 # Power BI temporary files
 *.pbix
+**/.pbi/
 
 # IDE and operating system
 .vscode/

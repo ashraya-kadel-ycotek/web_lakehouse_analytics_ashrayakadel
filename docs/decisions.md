@@ -1,9 +1,9 @@
 # Technical decisions
 
-A short record of what was decided and why. Last updated: 28 December 2026.
+A short record of what was decided and why. Last updated: 29 December 2026.
 
-The rules were designed on 1 to 7 August 2016 and tested again on 1 to 7 November 2016.
-The pilot week is now November: 25,404 sessions, 216 orders, $27,232.04 revenue. Other figures below come from the August week unless stated.
+The rules were designed on 1 to 7 August 2016, tested again on 1 to 7 November 2016, and then used for all four months.
+Figures below come from the August week unless stated.
 
 
 ## Technology
@@ -29,6 +29,8 @@ The pilot week is now November: 25,404 sessions, 216 orders, $27,232.04 revenue.
 | Reloading a date replaces that date | Loading a day twice gives the same result, not double the rows |
 | Store data in one partition per month | The guide asks for it, and small files of the same month can later be merged. Reloading one day replaces only that day |
 | Count the rows of every load | If BigQuery has 1,711 rows, Bronze must have 1,711 too. Otherwise the load fails |
+| `ingest_ga` is started by hand for now | We load only four past months. A daily schedule would ask for today's date, which the sample does not have, so every new run would fail |
+| Bronze keeps loading when a day fails or is missing | Each day is an independent copy, so one bad day should not block the others |
 
 ## Silver
 
@@ -59,8 +61,10 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | Midnight visits | Two sessions | This is how Google counts them | Merge them |
 | Channel | Google's channel gets the credit. Its "direct" flag is kept separately | Matches Google. 32% of revenue is flagged direct but credited to another channel | Move flagged visits to Direct |
 | Missing text | Shown as "Unknown". `(direct)` and `(none)` stay | Those two mean direct traffic, which is known | Keep every placeholder |
+| Website template text | Any text that contains `${` is shown as "Unknown". Silver keeps the original | The website sometimes sent `${escCatTitle}` instead of a category: 21,702 product rows. A rule also catches new ones | List each text by hand, or clean it in Silver |
 | Changing details | Keep only the latest value | No business question needs the old ones | Keep full history |
-| Keys | The same text hash as Silver | The same values always give the same key | Whole numbers |
+| Keys | A 64-bit whole number made from an MD5 hash. | The same values always give the same key. `fct_sessions` in PostgreSQL shrinks from 84 to 43 MB | Text hash: twice the size. Counting 1, 2, 3: numbers can move when the dimensions are rebuilt |
+| `session_key` stays text | It is made in Silver and links no tables in Power BI, so a number would save little there. The same key in Silver and Gold also makes a session easy to trace | Whole number: Silver and Gold would both have to be rebuilt |
 | Landing page | The page Google marked as the entrance | In 71 sessions it is not the first hit | First hit |
 | Calendar | Every day of 2016 and 2017 | Power BI needs full years | Loaded dates only |
 | Revenue | Google's session total, unchanged | It must match BigQuery | Correct it ourselves |
@@ -69,12 +73,69 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 
 | Decision | Why |
 |---|---|
-| One `transform` run builds all waiting dates | Required by the guide, and faster than one run per date |
+| One `transform` run builds all waiting dates | Required by the guide, and faster than one run per date. 120 days take about 4 minutes. After a large load with `transform` paused, start it once by hand |
 | Silver first, then dimensions, facts and aggregates | Each step needs the one before it |
+| The tasks of `transform` are shown in groups: `silver`, and `gold` with `load_star_schema` inside | Easier to read. The order of the tasks did not change |
 | Every layer is built, tested and audited | A date is complete only when 3 Silver and 4 Gold tables pass |
 | Later dates stop when a date fails | See the next section |
+| When a task has failed for good, its log gets one `ALERT` line: DAG, task, day and reason | Easy to find, and no account or password is needed. E-mail or Slack would need both |
 | Facts are replaced by date, dimensions are rebuilt | Reloading an old date cannot bring back an old name |
 | Load November 2016 to February 2017 | Revenue means the same thing in all four months. See below |
+
+## Semantic layer
+
+| Decision | Why | Alternative |
+|---|---|---|
+| One Apache Ossie file holds every metric | One definition, so Power BI, SQL and the AI assistant give the same number | Formulas in each tool |
+| Ossie `0.3.0.dev0`, frozen to one exact copy | It is the only version that allows Power BI formulas (DAX) and passes column types on. There is no official release yet | 0.1.1: rejects DAX |
+| Write each metric in SQL and in DAX | The converter cannot translate every formula. Two of seven metrics came out empty in our test | SQL only |
+| Write DAX in the Ossie file, never in Power BI | A formula made in Power BI is lost when the model is generated again, and the AI assistant would not know it | Measures in Power BI |
+| Divide totals, never average percentages | The average of daily rates is not the monthly rate | Average the daily rates |
+| "Nobody bought" is 0%, "no data" is empty | They mean different things. SQL and DAX must agree on both | Leave it to each tool |
+| Conditions in DAX use `KEEPFILTERS` | A metric must respect what the user selected | Plain `CALCULATE` |
+| Power BI gets all 15 Gold tables | New business questions can be answered later, such as products by channel. Cost: 1 GB in PostgreSQL instead of 76 MB, and a slower refresh | Only 12 tables, without `fct_hits` and `fct_product_events` |
+| Check the Ossie file before it is used | A wrong column name passes the official check. Our own checks stop it, and also compare the file with Gold and with the Power BI model | Trust the official check |
+| Compare months only month by month | November has nothing before it, so its change is empty | Show 0% |
+
+**Tested from end to end:** one formula in the Ossie file gives $522,574.73 in Gold, in PostgreSQL and in Power BI Desktop. For eight metrics, SQL and DAX also give the same result in all four months.
+
+## Power BI report
+
+Three pages: Executive Overview, Acquisition & Audience, Conversion & Product Performance. Decided, not built yet.
+
+| Decision | Why | Alternative |
+|---|---|---|
+| Saved as a Power BI project (`.pbip`) | Text files, so Git shows every change. The guide asks for it | One `.pbix` file |
+| The model stays in one file, `model.bim` | Our script generates and checks this file, and Power BI cannot undo an upgrade. The numbers are the same | TMDL, the newer format: better if we edited the model by hand |
+| Only one month can be selected | A change against last month means nothing for several months. All four would show +28.6% | A free date range |
+| The month before stands next to the selected one: selected, previous, change, % change | One generated table (a calculation group) does this for every metric, so no formula is written twice | Ten more metrics in the Ossie file |
+| Trend lines always show all four months | One selected month would be a single dot | Follow the month filter |
+| Month, channel and device filters are on all pages and synced | A choice on one page still applies on the next, so the pages can be compared | Separate filters per page |
+| No campaign filter | 96% of the February visits have no campaign name. Campaigns can still be opened under each channel | A campaign filter |
+| No product or category filter on the funnel page | The funnel counts visits, not products, so it would not change. A click on a category filters the product table | A filter that changes only half of the page |
+| The 10 biggest categories, with short names | February has 38 categories with sales | All categories |
+| Product metrics read the detailed product table | The daily product table has no channel or device, so those filters would not work | Add both to the daily table |
+| "Viewed but never bought" always covers all four months | 35 of the 55 products on the February list were bought in another month | Follow the month filter |
+| 7 renamed products are left out of that table, with a note | They were sold under another name, so "never bought" would be wrong | Mark them |
+| Countries are shown with bounce rate and conversion | The question is how country affects them, not only how many visits come | A chart of visits |
+
+## Publish to PostgreSQL
+
+`check_no_load_is_open > check_ossie_model > load_new_tables > compare_with_gold > swap_tables`
+
+It starts by itself when the Gold audit passes.
+
+| Decision | Why | Alternative |
+|---|---|---|
+| Load the new tables next to the old ones, then swap all 15 at once | Power BI never sees a mix. If a step fails, the old data stays | Replace them one by one |
+| Copy everything every time | Always an exact copy of Gold. All 15 tables take about 90 seconds | Only new dates: old rows could be left behind |
+| The official Ossie check runs inside `publish` | A broken file can never be published | Only before a commit: easy to forget |
+| Compare the row counts of all tables and the results of all 24 metrics | A wrong amount does not change a row count | Only row counts |
+| No indexes | Power BI loads whole tables | Add them: slower copy, no gain |
+| Each publish is recorded in Airflow | It copies everything at once, and our audit table works per date | A separate table |
+| Skipped while a load is open or failed | Gold may then hold untested data | Publish anyway |
+
+Maintenance does not need the Ossie file: it changes files, not tables, columns or values. It already fails if any value changes.
 
 ## Weekly maintenance
 
@@ -99,10 +160,11 @@ An aggregate is a small table with the totals already added up, one row per day 
 | `agg_funnel_daily` | 1,222 | 25,404 sessions |
 | `agg_product_daily` | 1,829 | 269,831 product rows |
 
-- **Technical reason:** reports read a few thousand rows instead of hundreds of thousands. They are faster, and less data is copied to Power BI.
+- **Technical reason:** a daily question reads far fewer rows. For all four months, `agg_product_daily` has 31,113 rows, and its fact table has 5 million.
 - **Data reason:** everyone starts from the same totals. The hard rules, such as leaving out products only shown in a list, are applied once, so nobody can count them by mistake.
 - **Kept honest:** a check on every load compares each aggregate with its fact table.
 - **Limit:** they hold only counts and sums. Rates and users must be calculated later, because they cannot be added up across days.
+- **Not used by the dashboard:** its users filter products by channel and device, which `agg_product_daily` does not have. The metrics therefore read the fact tables. The aggregates serve quick daily questions in SQL.
 
 ## Why later dates stop when a date fails
 
@@ -118,6 +180,7 @@ An aggregate is a small table with the totals already added up, one row per day 
 
 **How it works**
 - A failed Bronze load, a failed check, a wrong row count or a day that was never loaded all stop the dates after it.
+- Example: Bronze has 4, 5, 6, 8 and 9 November. Silver builds 4, 5 and 6, then waits. When 7 is loaded, it builds 7, 8 and 9.
 - Every result is recorded in `control.load_audit`.
 - Failed dates are found again automatically by the next run.
 
@@ -134,6 +197,7 @@ An aggregate is a small table with the totals already added up, one row per day 
 | Latest category per SKU | Most common category, shared by name | Sales with a category: 97% instead of 50%. Past sales that changed category when a day was added: 0.8% instead of 10% |
 | Dimensions loaded by date | Rebuilt from all loaded dates | Old names cannot return |
 | Airflow 3.4 | 3.3.2 | Already built and tested |
+| Columns of `dim_date` and `dim_product` | One more each: `month_label` and `category_short` | Readable names in the report: `2017-02 (February)`, and `Drinkware` instead of its full path |
 
 `fct_sessions` also has five extra columns: four funnel flags, needed for cart abandonment, and Google's direct flag.
 
@@ -147,7 +211,7 @@ We first planned August to November 2016, then compared both ranges in full and 
 | Orders | 4,019 | 3,851 |
 | Sessions with an order but no amount | 37 | 0 |
 | Days without orders | 1 | 0 |
-| Tax and shipping inside revenue | August 22%, September 9%, then none | In 1 order only |
+| Tax and shipping inside revenue | August 22%, September 9%, then none | None |
 
 **Main reason:** revenue must mean the same thing in every month. From August to October, Google's revenue falls 34%, but only 16% when we compare goods with goods. The rest is Google changing what it counts.
 
@@ -156,6 +220,8 @@ We first planned August to November 2016, then compared both ranges in full and 
 **The price:** 168 fewer orders (4%).
 
 **Loaded on 28 December 2026:** all 120 days, in all three layers. Sessions, orders and revenue equal BigQuery on every day.
+
+**Loaded again on 29 December 2026:** the whole pipeline ran again for all 120 days. All 19 tables came out identical.
 
 | Month | Sessions | Orders | Revenue |
 |---|---|---|---|
@@ -176,9 +242,10 @@ We first planned August to November 2016, then compared both ranges in full and 
 - **The load gives 11 warnings for 23 February 2017, and that is expected.** On that day Google copied one item's price and quantity to every item in 11 orders. Example: two hoodies at $44.79 were recorded at $1.59, the price of a sticker in the same order. The order amounts are right, so revenue is right. Only the product revenue of these orders is wrong.
 - **A visitor is a browser**, not a person.
 - **City is often unknown**, so reports should use country.
+- **182 large orders (100 or more units) make 34% of product revenue.** The typical order is $52, the average $136.
+- **Half of the November visits came from Social**, mostly YouTube, and bought almost nothing. This makes November's conversion look low.
+- **Some products are viewed under one name and sold under another.** 7 of the 31 products that look "viewed but never bought" were sold, for example Yoga Mat as Yoga Mat Purple. The report leaves them out of that list, with a note, and we keep the product table as Google sends it.
 
 ## Still open
 
-- Schedule for `ingest_ga`, and whether Bronze should also stop after a failed date
-- Failure notifications
-- The `publish` step for Power BI
+- The Power BI report
