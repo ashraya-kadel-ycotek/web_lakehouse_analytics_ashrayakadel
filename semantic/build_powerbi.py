@@ -44,6 +44,19 @@ BOTH_MONTHS = (
     f"VAR this_month = SELECTEDMEASURE() VAR last_month = {PREVIOUS} "
     "RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month), "
 )
+
+# The same, one week earlier. Empty unless both weeks are complete.
+PREVIOUS_WEEK = "CALCULATE(SELECTEDMEASURE(), DATEADD(dim_date[date_key], -7, DAY))"
+COMPLETE_DAYS = "COUNTROWS(FILTER(dim_date, dim_date[is_complete_week]))"
+BOTH_WEEKS = (
+    f"VAR this_week = SELECTEDMEASURE() VAR last_week = {PREVIOUS_WEEK} "
+    f"VAR complete_days = {COMPLETE_DAYS} VAR complete_days_before = "
+    f"CALCULATE({COMPLETE_DAYS}, DATEADD(dim_date[date_key], -7, DAY)) "
+    "RETURN IF(complete_days = 7 && complete_days_before = 7"
+)
+BOTH_WEEKS_FILLED = (
+    BOTH_WEEKS + " && NOT ISBLANK(this_week) && NOT ISBLANK(last_week), "
+)
 SIGNED_FORMAT = (
     'VAR f = SELECTEDMEASUREFORMATSTRING() RETURN "+" & f & ";-" & f & ";" & f'
 )
@@ -108,34 +121,54 @@ def check_measures(model: dict) -> None:
                 raise SystemExit(f"Metric {measure['name']} has the name of a column.")
 
 
-def month_comparison() -> dict:
-    """Show any metric as Selected, Previous, Change and % Change, side by side.
+def comparisons() -> list[dict]:
+    """Show any metric next to its value of the month or week before.
 
-    This is a calculation group. It holds no formula of a metric, so Ossie stays the
+    These are calculation groups. They hold no formula of a metric, so Ossie stays the
     only place for those.
     """
-    items = [
+    percent = f'"{CHANGE_FORMAT}"'
+    month = [
         ("Selected", "SELECTEDMEASURE()", None),
         ("Previous", PREVIOUS, None),
         ("Change", BOTH_MONTHS + "this_month - last_month)", SIGNED_FORMAT),
         (
             "% Change",
             BOTH_MONTHS + "DIVIDE(this_month - last_month, last_month))",
-            f'"{CHANGE_FORMAT}"',
+            percent,
         ),
     ]
+    week = [
+        ("Selected week", "SELECTEDMEASURE()", None),
+        ("Previous week", BOTH_WEEKS + ", last_week)", None),
+        ("Change", BOTH_WEEKS_FILLED + "this_week - last_week)", SIGNED_FORMAT),
+        (
+            "% Change",
+            BOTH_WEEKS_FILLED + "DIVIDE(this_week - last_week, last_week))",
+            percent,
+        ),
+    ]
+    return [
+        calculation_group("month_comparison", "month", month, precedence=0),
+        calculation_group("week_comparison", "week", week, precedence=1),
+    ]
+
+
+def calculation_group(name: str, period: str, items: list, precedence: int) -> dict:
     return {
-        "name": "month_comparison",
-        "description": "Compares any metric with the previous month.",
+        "name": name,
+        "description": f"Compares any metric with the previous {period}.",
         "calculationGroup": {
+            # Power BI wants a different number for each group.
+            "precedence": precedence,
             "calculationItems": [
                 {
-                    "name": name,
+                    "name": item,
                     "ordinal": position,
                     "expression": formula,
                     **({"formatStringDefinition": {"expression": form}} if form else {}),
                 }
-                for position, (name, formula, form) in enumerate(items)
+                for position, (item, formula, form) in enumerate(items)
             ]
         },
         "columns": [
@@ -154,7 +187,7 @@ def month_comparison() -> dict:
         ],
         "partitions": [
             {
-                "name": "month_comparison",
+                "name": name,
                 "mode": "import",
                 "source": {"type": "calculationGroup"},
             }
@@ -184,7 +217,7 @@ def build_model() -> dict:
             # Marks the date table, which month over month needs.
             table["dataCategory"] = "Time"
 
-    model["tables"].append(month_comparison())
+    model["tables"].extend(comparisons())
     # Power BI requires this for a calculation group: only our metrics can be used.
     model["discourageImplicitMeasures"] = True
     return bim

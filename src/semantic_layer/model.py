@@ -100,7 +100,7 @@ def find_problems(model: dict) -> list[str]:
 def metric_query(model: dict, name: str) -> str:
     """Build the query of a metric on Gold.
 
-    A metric with a window function compares months, so it is grouped by month.
+    A metric with a window function compares weeks or months, so it is grouped by them.
     """
     sql = next(m for m in model["metrics"] if m["name"] == name)["expression"]["sql"]
     tables = [table for table, _ in SQL_COLUMN.findall(sql)]
@@ -114,6 +114,7 @@ def metric_query(model: dict, name: str) -> str:
             on = " and ".join(f"{base}.{a} = {dimension}.{b}" for a, b in pairs)
             query += f" join lake.gold.{dimension} as {dimension} on {on}"
     if " OVER " in sql:
-        query += " group by dim_date.year, dim_date.month"
-        query += " order by dim_date.year, dim_date.month"
+        weekly = "dim_date.week_start" in sql
+        period = "dim_date.week_start" if weekly else "dim_date.year, dim_date.month"
+        query += f" group by {period} order by {period}"
     return query
