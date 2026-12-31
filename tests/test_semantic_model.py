@@ -60,3 +60,8 @@ def test_a_monthly_change_is_grouped_by_month(model):
     assert "join lake.gold.dim_date" in query
     assert "group by dim_date.year, dim_date.month" in query
     assert "group by" not in metric_query(model, "total_revenue")
+
+
+def test_a_weekly_change_is_grouped_by_week(model):
+    query = metric_query(model, "revenue_weekly_change")
+    assert query.endswith("group by dim_date.week_start order by dim_date.week_start")

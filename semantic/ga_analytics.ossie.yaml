@@ -10,12 +10,21 @@ ai_context:
     Pacific time; say so when a question is about other dates. Amounts are in dollars. State the
     dates used in every answer. Users are browsers, not people. There is no data about costs,
     profit or advertising spend.
+    When weeks are compared and one is incomplete, always say which one and how many days it has
+    (dim_date.week_note), and give no change.
+    Known peaks, all real and kept in every number: an order of $17,859.50 on 2017-02-14 (Direct),
+    an order of $7,003.50 on 2016-12-12 (Referral), and three days with 1.5 times the usual visits
+    of their week or more: 2016-12-05 (4,265 visits, mostly more Social), 2016-12-19 (3,222, more
+    Direct, Referral and Organic Search) and 2017-01-24 (3,618, mostly more Direct). When an
+    answer about revenue, order value or visits covers or is compared with such a day, week or
+    month, name the peak. Never remove it, and never guess why it happened.
   examples:
     - Which channels bring the most revenue?
     - Where do visitors leave between viewing a product and buying?
     - How do device and country affect the bounce rate?
     - Which products are viewed a lot but never bought?
     - How did January compare with December?
+    - How did the week of 20 February compare with the week before?
 
 datasets:
   - name: dim_date
@@ -65,6 +74,33 @@ datasets:
         expression: {sql: is_weekend}
         ai_context:
           synonyms: [weekend]
+      - name: week_start
+        description: "Monday of the week. A week runs from Monday to Sunday and can lie in two months or years."
+        datatype: Date
+        expression: {sql: week_start}
+        ai_context:
+          instructions: "Always group by this for weeks, never by year and iso_week: 2017-01-01 would be split from its week."
+          synonyms: [week, weekly, by week]
+      - name: week_label
+        description: "First and last day of the week as text, such as 2017-02-20 to 2017-02-26. Ends with (incomplete) when not all 7 days are loaded. Sorts in date order."
+        datatype: String
+        expression: {sql: week_label}
+        ai_context:
+          synonyms: [week name, week dates]
+      - name: is_complete_week
+        description: "True when all 7 days of the week are loaded."
+        datatype: Boolean
+        expression: {sql: is_complete_week}
+        ai_context:
+          instructions: "Never compare an incomplete week with another week. Say that it is incomplete. The latest complete week starts on 2017-02-20."
+          synonyms: [complete week, full week]
+      - name: week_note
+        description: "Says which week this one is compared with, or which of the two weeks is incomplete, with the number of loaded days."
+        datatype: String
+        expression: {sql: week_note}
+        ai_context:
+          instructions: "Read it for every question that compares weeks. When it does not start with Compared, tell the user its text and give no change."
+          synonyms: [incomplete week, missing days, why is there no comparison]
 
   - name: dim_visitor
     description: "One row per visitor. A visitor is a browser, not a person. Holds current values only."
@@ -949,6 +985,7 @@ metrics:
           expression: >-
             CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))
     ai_context:
+      instructions: "Three days have 1.5 times the usual visits of their week or more: 2016-12-05, 2016-12-19 and 2017-01-24. Name them when they are in the period."
       synonyms: [visits, traffic]
   - name: users
     description: "Number of different visitors. A visitor is a browser, not a person."
@@ -974,6 +1011,7 @@ metrics:
           expression: >-
             SUM(fct_sessions[revenue])
     ai_context:
+      instructions: "Two large orders raise their day, week and month: $17,859.50 on 2017-02-14 (Direct) and $7,003.50 on 2016-12-12 (Referral). Say so when these are shown or compared."
       synonyms: [revenue, sales, income, turnover, money earned]
   - name: orders
     description: "Number of orders."
@@ -1044,7 +1082,7 @@ metrics:
           expression: >-
             DIVIDE(SUM(fct_sessions[revenue]), SUM(fct_sessions[transactions]))
     ai_context:
-      instructions: "One order of $17,859.50 on 2017-02-14 raises February."
+      instructions: "Two large orders raise it: $17,859.50 on 2017-02-14 (February is $158.41 with it, $134.22 without) and $7,003.50 on 2016-12-12 (December is $115.40 with it, $110.64 without)."
       synonyms: [AOV, basket size, average order]
   - name: cart_abandonment
     description: "Share of visits with an add to cart that did not buy in the same visit. Purchases without a recorded add to cart are left out."
@@ -1223,7 +1261,7 @@ metrics:
             MONTH)) RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month),
             DIVIDE(this_month - last_month, last_month))
     ai_context:
-      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded."
+      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. February is +9.3%, but -7.5% without the order of $17,859.50 on 2017-02-14: always say so. December is +25.9%, or +20.6% without the order of $7,003.50 on 2016-12-12."
       synonyms: [revenue growth, revenue month over month]
   - name: sessions_change
     description: "Change of visits compared with the previous month."
@@ -1327,5 +1365,164 @@ metrics:
             RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month),
             DIVIDE(this_month - last_month, last_month))
     ai_context:
-      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded."
+      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. February is +6.3%, but -9.9% without the order of $17,859.50 on 2017-02-14: always say so. December is -17.1%, or -20.5% without the order of $7,003.50 on 2016-12-12."
       synonyms: [AOV growth]
+  - name: revenue_weekly_change
+    description: "Change of revenue compared with the week before. Empty when one of the two weeks is incomplete."
+    datatype: Decimal
+    expression:
+      sql: >-
+        CASE WHEN BOOL_AND(dim_date.is_complete_week) AND
+        LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start) AND
+        LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) = dim_date.week_start
+        - 7 THEN (SUM(fct_sessions.revenue)) / NULLIF(LAG(SUM(fct_sessions.revenue)) OVER
+        (ORDER BY dim_date.week_start), 0) - 1 END
+      nonportable_dialects:
+        - dialect: DAX
+          expression: >-
+            VAR this_week = SUM(fct_sessions[revenue]) VAR last_week =
+            CALCULATE(SUM(fct_sessions[revenue]), DATEADD(dim_date[date_key], -7, DAY))
+            VAR complete_days = COUNTROWS(FILTER(dim_date, dim_date[is_complete_week]))
+            VAR complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date,
+            dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN
+            IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) &&
+            NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))
+    ai_context:
+      instructions: "Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. Two large orders change the picture, always say so. $17,859.50 on 2017-02-14: the week of 2017-02-13 is +88.4%, but +10.9% without it, and the week of 2017-02-20 is -42.1%, but -1.6% without it. $7,003.50 on 2016-12-12: the week of 2016-12-12 is +3.5%, but -8.9% without it, and the week of 2016-12-19 is -54.1%, but -47.8% without it."
+      synonyms: [revenue week over week, weekly revenue growth]
+  - name: sessions_weekly_change
+    description: "Change of visits compared with the week before. Empty when one of the two weeks is incomplete."
+    datatype: Decimal
+    expression:
+      sql: >-
+        CASE WHEN BOOL_AND(dim_date.is_complete_week) AND
+        LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start) AND
+        LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) = dim_date.week_start
+        - 7 THEN (COUNT(CASE WHEN fct_sessions.visits = 1 THEN fct_sessions.session_key
+        END)) / NULLIF(LAG(COUNT(CASE WHEN fct_sessions.visits = 1 THEN
+        fct_sessions.session_key END)) OVER (ORDER BY dim_date.week_start), 0) - 1 END
+      nonportable_dialects:
+        - dialect: DAX
+          expression: >-
+            VAR this_week = CALCULATE(COUNTROWS(fct_sessions),
+            KEEPFILTERS(fct_sessions[visits] = 1)) VAR last_week =
+            CALCULATE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits]
+            = 1)), DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days =
+            COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR
+            complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date,
+            dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN
+            IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) &&
+            NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))
+    ai_context:
+      instructions: "Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. The week of 2017-01-23 (+16.5%) has the peak day 2017-01-24. The weeks of 2016-12-05 (-26.7%) and 2016-12-19 (-23.7%) fall although each has a peak day."
+      synonyms: [sessions week over week, weekly traffic growth]
+  - name: users_weekly_change
+    description: "Change of users compared with the week before. Empty when one of the two weeks is incomplete."
+    datatype: Decimal
+    expression:
+      sql: >-
+        CASE WHEN BOOL_AND(dim_date.is_complete_week) AND
+        LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start) AND
+        LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) = dim_date.week_start
+        - 7 THEN (COUNT(DISTINCT fct_sessions.visitor_key)) / NULLIF(LAG(COUNT(DISTINCT
+        fct_sessions.visitor_key)) OVER (ORDER BY dim_date.week_start), 0) - 1 END
+      nonportable_dialects:
+        - dialect: DAX
+          expression: >-
+            VAR this_week = DISTINCTCOUNT(fct_sessions[visitor_key]) VAR last_week =
+            CALCULATE(DISTINCTCOUNT(fct_sessions[visitor_key]),
+            DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days =
+            COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR
+            complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date,
+            dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN
+            IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) &&
+            NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))
+    ai_context:
+      instructions: "Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete."
+      synonyms: [users week over week, weekly user growth]
+  - name: bounce_rate_weekly_change
+    description: "Relative change of the bounce rate compared with the week before. Empty when one of the two weeks is incomplete."
+    datatype: Decimal
+    expression:
+      sql: >-
+        CASE WHEN BOOL_AND(dim_date.is_complete_week) AND
+        LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start) AND
+        LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) = dim_date.week_start
+        - 7 THEN (SUM(fct_sessions.bounces) / NULLIF(COUNT(CASE WHEN fct_sessions.visits =
+        1 THEN fct_sessions.session_key END), 0)) / NULLIF(LAG(SUM(fct_sessions.bounces) /
+        NULLIF(COUNT(CASE WHEN fct_sessions.visits = 1 THEN fct_sessions.session_key END),
+        0)) OVER (ORDER BY dim_date.week_start), 0) - 1 END
+      nonportable_dialects:
+        - dialect: DAX
+          expression: >-
+            VAR this_week = DIVIDE(SUM(fct_sessions[bounces]),
+            CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))) VAR
+            last_week = CALCULATE(DIVIDE(SUM(fct_sessions[bounces]),
+            CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))),
+            DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days =
+            COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR
+            complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date,
+            dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN
+            IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) &&
+            NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))
+    ai_context:
+      instructions: "Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. A rise is bad. From 40% to 44% is +10%, not +4%."
+      synonyms: [bounce rate week over week]
+  - name: conversion_rate_weekly_change
+    description: "Relative change of the conversion rate compared with the week before. Empty when one of the two weeks is incomplete."
+    datatype: Decimal
+    expression:
+      sql: >-
+        CASE WHEN BOOL_AND(dim_date.is_complete_week) AND
+        LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start) AND
+        LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) = dim_date.week_start
+        - 7 THEN (COUNT(CASE WHEN fct_sessions.transactions >= 1 THEN
+        fct_sessions.session_key END) / NULLIF(COUNT(CASE WHEN fct_sessions.visits = 1
+        THEN fct_sessions.session_key END), 0)) / NULLIF(LAG(COUNT(CASE WHEN
+        fct_sessions.transactions >= 1 THEN fct_sessions.session_key END) /
+        NULLIF(COUNT(CASE WHEN fct_sessions.visits = 1 THEN fct_sessions.session_key END),
+        0)) OVER (ORDER BY dim_date.week_start), 0) - 1 END
+      nonportable_dialects:
+        - dialect: DAX
+          expression: >-
+            VAR this_week = DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions),
+            KEEPFILTERS(fct_sessions[transactions] >= 1)), 0),
+            CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))) VAR
+            last_week = CALCULATE(DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions),
+            KEEPFILTERS(fct_sessions[transactions] >= 1)), 0),
+            CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))),
+            DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days =
+            COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR
+            complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date,
+            dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN
+            IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) &&
+            NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))
+    ai_context:
+      instructions: "Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. From 1% to 2% is +100%, not +1%."
+      synonyms: [conversion week over week, weekly conversion growth]
+  - name: average_order_value_weekly_change
+    description: "Change of the average order value compared with the week before. Empty when one of the two weeks is incomplete."
+    datatype: Decimal
+    expression:
+      sql: >-
+        CASE WHEN BOOL_AND(dim_date.is_complete_week) AND
+        LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start) AND
+        LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) = dim_date.week_start
+        - 7 THEN (SUM(fct_sessions.revenue) / NULLIF(SUM(fct_sessions.transactions), 0)) /
+        NULLIF(LAG(SUM(fct_sessions.revenue) / NULLIF(SUM(fct_sessions.transactions), 0))
+        OVER (ORDER BY dim_date.week_start), 0) - 1 END
+      nonportable_dialects:
+        - dialect: DAX
+          expression: >-
+            VAR this_week = DIVIDE(SUM(fct_sessions[revenue]),
+            SUM(fct_sessions[transactions])) VAR last_week =
+            CALCULATE(DIVIDE(SUM(fct_sessions[revenue]), SUM(fct_sessions[transactions])),
+            DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days =
+            COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR
+            complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date,
+            dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN
+            IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) &&
+            NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))
+    ai_context:
+      instructions: "Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. Two large orders change the picture, always say so. $17,859.50 on 2017-02-14: the week of 2017-02-13 is +19.2%, but -29.6% without it, and the week of 2017-02-20 is -12.4%, but +48.3% without it. $7,003.50 on 2016-12-12: the week of 2016-12-12 is -8.3%, but -19.1% without it, and the week of 2016-12-19 is -14.6%, but -3.1% without it."
+      synonyms: [AOV week over week]

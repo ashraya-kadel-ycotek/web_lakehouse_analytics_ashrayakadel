@@ -8,7 +8,8 @@ models:
       - required_columns:
           arguments:
             columns: [date_key, day, iso_week, month, quarter, year, month_label,
-              is_weekend]
+              is_weekend, week_start, week_label, is_complete_week,
+              week_note]
     columns:
       - {name: date_key, description: "The date. Primary key."}
       - {name: day, description: "Day of the month."}
@@ -18,6 +19,10 @@ models:
       - {name: year, description: "Year."}
       - {name: month_label, description: "Year and month as text, such as 2017-02 (February). Sorts in date order."}
       - {name: is_weekend, description: "True on Saturday and Sunday."}
+      - {name: week_start, description: "Monday of the week. Use it to group by week, because a week can lie in two years."}
+      - {name: week_label, description: "First and last day of the week, such as 2017-02-20 to 2017-02-26. Ends with (incomplete) when not all 7 days are loaded."}
+      - {name: is_complete_week, description: "True when all 7 days of the week are loaded. Only complete weeks may be compared."}
+      - {name: week_note, description: "Says which week this one is compared with, or which week is incomplete and why there is no comparison. Shown in the report."}
 
   - name: dim_visitor
     description: "One row per visitor. A visitor is a browser, not a person. Holds current values only."

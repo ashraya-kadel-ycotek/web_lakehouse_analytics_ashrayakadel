@@ -98,11 +98,11 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | Bounce rate and cart abandonment say "lower is better" in their notes | Otherwise the AI assistant could call a rise good news | Leave it to the AI |
 | Compare months only month by month | November has nothing before it, so its change is empty | Show 0% |
 
-**Tested from end to end:** one formula in the Ossie file gives $522,574.73 in Gold, in PostgreSQL and in Power BI Desktop. SQL and DAX give the same result for all 25 metrics, in all four months, for all visits, only Referral and only mobile: 300 values compared, 0 different.
+**Tested from end to end:** one formula in the Ossie file gives $522,574.73 in Gold, in PostgreSQL and in Power BI Desktop. SQL and DAX give the same result for all 25 metrics, in all four months, for all visits, only Referral and only mobile: 300 values compared, 0 different. For the weekly numbers, 1,080 values were compared, also 0 different.
 
 ## Power BI report
 
-Three pages: Executive Overview, Acquisition & Audience, Conversion & Product Performance. Decided, not built yet.
+Four pages: Executive Overview, Acquisition & Audience, Conversion & Product Performance, Weekly Summary. Decided, not built yet.
 
 | Decision | Why | Alternative |
 |---|---|---|
@@ -111,7 +111,7 @@ Three pages: Executive Overview, Acquisition & Audience, Conversion & Product Pe
 | Only one month can be selected | A change against last month means nothing for several months. All four would show +28.6% | A free date range |
 | Cards show the value of the month. A matrix shows the month before, the change and the % change | Each number appears once. One generated table (a calculation group) compares every metric, so no formula is written twice | Ten more metrics in the Ossie file |
 | Trend lines always show all four months | One selected month would be a single dot | Follow the month filter |
-| Month, channel and device filters are on all pages and synced | A choice on one page still applies on the next, so the pages can be compared | Separate filters per page |
+| Month, channel and device filters are on pages 1 to 3 and synced. Page 4 has week instead of month | A choice on one page still applies on the next, so the pages can be compared | Separate filters per page |
 | No campaign filter | 96% of the February visits have no campaign name. Campaigns can still be opened under each channel | A campaign filter |
 | No product or category filter on the funnel page | The funnel counts visits, not products, so it would not change. A click on a category filters the product table | A filter that changes only half of the page |
 | The 10 biggest categories, with short names. They open to show their products | February has 38 categories with sales, and the question is which products sell | All categories, or a second chart |
@@ -126,6 +126,29 @@ Three pages: Executive Overview, Acquisition & Audience, Conversion & Product Pe
 | Teal colours with amber lines, in one theme file | Calm and readable, and a colour is changed in one place | Two other palettes |
 | Countries are shown with bounce rate and conversion | The question is how country affects them, not only how many visits come | A chart of visits |
 
+### Weekly Summary page (stretch goal)
+
+The AI analyst will write a weekly performance summary. This page shows the same numbers, so the text can be checked.
+
+| Decision | Why | Alternative |
+|---|---|---|
+| A separate page with a week filter | Weeks cross months: 30 January to 5 February is in two. The other pages compare months | A week filter on every page |
+| Incomplete weeks are marked and never compared | 2 days against 7 days would look like a crash. 18 weeks are shown, 16 are complete, 15 can be compared | Hide them |
+| A small text box appears only when the selected week or the week before is incomplete. It says which one, and how many days have data | Nobody has to guess why the comparison is empty. The sentence is stored in Gold, so the AI analyst says the same | A text formula in Power BI, which the AI cannot read |
+| Weeks are named by their dates, from Monday to Sunday | By year and week number, 1 January 2017 would be split from its week | Year and week number |
+| Weekly changes are defined metrics | The AI must not calculate a change itself | Let the AI subtract two results |
+
+| Weekly question | Visual |
+|---|---|
+| Better or worse than the week before? | Matrix of six metrics with the change |
+| Is this week normal? | Line chart of revenue, complete weeks only |
+| Which channels caused the change? | Clustered bars, both weeks |
+| Where do visitors leave? | Clustered columns of the three step rates, both weeks |
+| Which categories sold best? | Bar chart, top 5 |
+| How did devices and countries do? | Two small tables |
+
+Reading example: in the week of 20 February 2017 revenue fell 42.1%. One order of $17,859.50 in the week before causes most of it. Without that order the fall is 1.6%.
+
 ## Publish to PostgreSQL
 
 `check_no_load_is_open > check_ossie_model > load_new_tables > compare_with_gold > swap_tables`
@@ -137,7 +160,7 @@ It starts by itself when the Gold audit passes.
 | Load the new tables next to the old ones, then swap all 15 at once | Power BI never sees a mix. If a step fails, the old data stays | Replace them one by one |
 | Copy everything every time | Always an exact copy of Gold. All 15 tables take about 90 seconds | Only new dates: old rows could be left behind |
 | The official Ossie check runs inside `publish` | A broken file can never be published | Only before a commit: easy to forget |
-| Compare the row counts of all tables and the results of all 25 metrics | A wrong amount does not change a row count | Only row counts |
+| Compare the row counts of all tables and the results of all 31 metrics | A wrong amount does not change a row count | Only row counts |
 | No indexes | Power BI loads whole tables | Add them: slower copy, no gain |
 | Each publish is recorded in Airflow | It copies everything at once, and our audit table works per date | A separate table |
 | Skipped while a load is open or failed | Gold may then hold untested data | Publish anyway |
@@ -205,6 +228,7 @@ An aggregate is a small table with the totals already added up, one row per day 
 | Dimensions loaded by date | Rebuilt from all loaded dates | Old names cannot return |
 | Airflow 3.4 | 3.3.2 | Already built and tested |
 | Columns of `dim_date` and `dim_product` | One more each: `month_label` and `category_short` | Readable names in the report: `2017-02 (February)`, and `Drinkware` instead of its full path |
+| Only the ISO week number in `dim_date` | `week_start`, `week_label`, `is_complete_week` and `week_note` added | A week over New Year stays whole, and incomplete weeks are marked and not compared |
 
 `fct_sessions` also has five extra columns: four funnel flags, needed for cart abandonment, and Google's direct flag.
 
@@ -240,7 +264,11 @@ We first planned August to November 2016, then compared both ranges in full and 
 
 ## Known limits of the data
 
-- **One order is 15% of February's revenue:** $17,859.50 on 14 February 2017. Without it, February would be lower than January, not higher.
+- **One order is 15% of February's revenue:** $17,859.50 on 14 February 2017. February revenue is 9.3% higher than January with it, and 7.5% lower without it.
+- **A note on page 1 of the report says this**, so the growth of February is not misread.
+- **A second large order:** $7,003.50 on 12 December 2016. Revenue of that week is 3.5% higher than the week before with it, and 8.9% lower without it.
+- **Three days have 1.5 times the usual visits of their week, or more:** 5 December (4,265, mostly Social), 19 December (3,222, several channels) and 24 January (3,618, mostly Direct). The data shows where the visits came from, not why.
+- **We keep all these peaks**, because they are real. The Ossie file tells the AI analyst to name them. Removing them would make our totals differ from Google's.
 - **Revenue is goods only**, without tax and shipping, in the months we load.
 - **A few categories are less detailed.** A sale only says "Apparel", not "Men's" or "Women's".
 - **Gift cards count as products:** 24 orders, $3,033 (0.6% of product revenue). Paying with a gift card is not visible in the data.
