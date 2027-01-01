@@ -12,6 +12,7 @@ ai_context:
     profit or advertising spend.
     When weeks are compared and one is incomplete, always say which one and how many days it has
     (dim_date.week_note), and give no change.
+    For a change as an amount, read the plain metric for both periods and subtract in the query.
     Known peaks, all real and kept in every number: an order of $17,859.50 on 2017-02-14 (Direct),
     an order of $7,003.50 on 2016-12-12 (Referral), and three days with 1.5 times the usual visits
     of their week or more: 2016-12-05 (4,265 visits, mostly more Social), 2016-12-19 (3,222, more
@@ -1251,8 +1252,12 @@ metrics:
     datatype: Decimal
     expression:
       sql: >-
-        (SUM(fct_sessions.revenue)) / NULLIF(LAG(SUM(fct_sessions.revenue)) OVER (ORDER
-        BY dim_date.year, dim_date.month), 0) - 1
+        CASE WHEN COUNT(*) OVER (ORDER BY dim_date.year * 12 + dim_date.month RANGE
+        BETWEEN 1 PRECEDING AND CURRENT ROW) = 2 AND LAG(dim_date.year * 12 +
+        dim_date.month) OVER (ORDER BY dim_date.year * 12 + dim_date.month) =
+        dim_date.year * 12 + dim_date.month - 1 THEN (SUM(fct_sessions.revenue)) /
+        NULLIF(LAG(SUM(fct_sessions.revenue)) OVER (ORDER BY dim_date.year,
+        dim_date.month), 0) - 1 END
       nonportable_dialects:
         - dialect: DAX
           expression: >-
@@ -1261,16 +1266,20 @@ metrics:
             MONTH)) RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month),
             DIVIDE(this_month - last_month, last_month))
     ai_context:
-      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. February is +9.3%, but -7.5% without the order of $17,859.50 on 2017-02-14: always say so. December is +25.9%, or +20.6% without the order of $7,003.50 on 2016-12-12."
+      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted month afterwards, because the month before is needed too. November 2016 is empty, because October is not loaded. February is +9.3%, but -7.5% without the order of $17,859.50 on 2017-02-14: always say so. December is +25.9%, or +20.6% without the order of $7,003.50 on 2016-12-12."
       synonyms: [revenue growth, revenue month over month]
   - name: sessions_change
     description: "Change of visits compared with the previous month."
     datatype: Decimal
     expression:
       sql: >-
-        (COUNT(CASE WHEN fct_sessions.visits = 1 THEN fct_sessions.session_key END)) /
-        NULLIF(LAG(COUNT(CASE WHEN fct_sessions.visits = 1 THEN fct_sessions.session_key
-        END)) OVER (ORDER BY dim_date.year, dim_date.month), 0) - 1
+        CASE WHEN COUNT(*) OVER (ORDER BY dim_date.year * 12 + dim_date.month RANGE
+        BETWEEN 1 PRECEDING AND CURRENT ROW) = 2 AND LAG(dim_date.year * 12 +
+        dim_date.month) OVER (ORDER BY dim_date.year * 12 + dim_date.month) =
+        dim_date.year * 12 + dim_date.month - 1 THEN (COUNT(CASE WHEN fct_sessions.visits
+        = 1 THEN fct_sessions.session_key END)) / NULLIF(LAG(COUNT(CASE WHEN
+        fct_sessions.visits = 1 THEN fct_sessions.session_key END)) OVER (ORDER BY
+        dim_date.year, dim_date.month), 0) - 1 END
       nonportable_dialects:
         - dialect: DAX
           expression: >-
@@ -1281,15 +1290,19 @@ metrics:
             MONTH)) RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month),
             DIVIDE(this_month - last_month, last_month))
     ai_context:
-      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded."
+      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted month afterwards, because the month before is needed too. November 2016 is empty, because October is not loaded."
       synonyms: [traffic growth]
   - name: users_change
     description: "Change of users compared with the previous month."
     datatype: Decimal
     expression:
       sql: >-
-        (COUNT(DISTINCT fct_sessions.visitor_key)) / NULLIF(LAG(COUNT(DISTINCT
-        fct_sessions.visitor_key)) OVER (ORDER BY dim_date.year, dim_date.month), 0) - 1
+        CASE WHEN COUNT(*) OVER (ORDER BY dim_date.year * 12 + dim_date.month RANGE
+        BETWEEN 1 PRECEDING AND CURRENT ROW) = 2 AND LAG(dim_date.year * 12 +
+        dim_date.month) OVER (ORDER BY dim_date.year * 12 + dim_date.month) =
+        dim_date.year * 12 + dim_date.month - 1 THEN (COUNT(DISTINCT
+        fct_sessions.visitor_key)) / NULLIF(LAG(COUNT(DISTINCT fct_sessions.visitor_key))
+        OVER (ORDER BY dim_date.year, dim_date.month), 0) - 1 END
       nonportable_dialects:
         - dialect: DAX
           expression: >-
@@ -1298,17 +1311,21 @@ metrics:
             DATEADD(dim_date[date_key], -1, MONTH)) RETURN IF(NOT ISBLANK(this_month) &&
             NOT ISBLANK(last_month), DIVIDE(this_month - last_month, last_month))
     ai_context:
-      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded."
+      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted month afterwards, because the month before is needed too. November 2016 is empty, because October is not loaded."
       synonyms: [user growth]
   - name: bounce_rate_change
     description: "Relative change of the bounce rate compared with the previous month. A rise is bad."
     datatype: Decimal
     expression:
       sql: >-
-        (SUM(fct_sessions.bounces) / NULLIF(COUNT(CASE WHEN fct_sessions.visits = 1 THEN
-        fct_sessions.session_key END), 0)) / NULLIF(LAG(SUM(fct_sessions.bounces) /
-        NULLIF(COUNT(CASE WHEN fct_sessions.visits = 1 THEN fct_sessions.session_key
-        END), 0)) OVER (ORDER BY dim_date.year, dim_date.month), 0) - 1
+        CASE WHEN COUNT(*) OVER (ORDER BY dim_date.year * 12 + dim_date.month RANGE
+        BETWEEN 1 PRECEDING AND CURRENT ROW) = 2 AND LAG(dim_date.year * 12 +
+        dim_date.month) OVER (ORDER BY dim_date.year * 12 + dim_date.month) =
+        dim_date.year * 12 + dim_date.month - 1 THEN (SUM(fct_sessions.bounces) /
+        NULLIF(COUNT(CASE WHEN fct_sessions.visits = 1 THEN fct_sessions.session_key END),
+        0)) / NULLIF(LAG(SUM(fct_sessions.bounces) / NULLIF(COUNT(CASE WHEN
+        fct_sessions.visits = 1 THEN fct_sessions.session_key END), 0)) OVER (ORDER BY
+        dim_date.year, dim_date.month), 0) - 1 END
       nonportable_dialects:
         - dialect: DAX
           expression: >-
@@ -1319,19 +1336,23 @@ metrics:
             DATEADD(dim_date[date_key], -1, MONTH)) RETURN IF(NOT ISBLANK(this_month) &&
             NOT ISBLANK(last_month), DIVIDE(this_month - last_month, last_month))
     ai_context:
-      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. From 40% to 44% is +10%, not +4%."
+      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted month afterwards, because the month before is needed too. November 2016 is empty, because October is not loaded. From 40% to 44% is +10%, not +4%."
       synonyms: [bounce growth, bounce rate month over month]
   - name: conversion_rate_change
     description: "Relative change of the conversion rate compared with the previous month."
     datatype: Decimal
     expression:
       sql: >-
-        (COUNT(CASE WHEN fct_sessions.transactions >= 1 THEN fct_sessions.session_key
-        END) / NULLIF(COUNT(CASE WHEN fct_sessions.visits = 1 THEN
-        fct_sessions.session_key END), 0)) / NULLIF(LAG(COUNT(CASE WHEN
+        CASE WHEN COUNT(*) OVER (ORDER BY dim_date.year * 12 + dim_date.month RANGE
+        BETWEEN 1 PRECEDING AND CURRENT ROW) = 2 AND LAG(dim_date.year * 12 +
+        dim_date.month) OVER (ORDER BY dim_date.year * 12 + dim_date.month) =
+        dim_date.year * 12 + dim_date.month - 1 THEN (COUNT(CASE WHEN
         fct_sessions.transactions >= 1 THEN fct_sessions.session_key END) /
-        NULLIF(COUNT(CASE WHEN fct_sessions.visits = 1 THEN fct_sessions.session_key
-        END), 0)) OVER (ORDER BY dim_date.year, dim_date.month), 0) - 1
+        NULLIF(COUNT(CASE WHEN fct_sessions.visits = 1 THEN fct_sessions.session_key END),
+        0)) / NULLIF(LAG(COUNT(CASE WHEN fct_sessions.transactions >= 1 THEN
+        fct_sessions.session_key END) / NULLIF(COUNT(CASE WHEN fct_sessions.visits = 1
+        THEN fct_sessions.session_key END), 0)) OVER (ORDER BY dim_date.year,
+        dim_date.month), 0) - 1 END
       nonportable_dialects:
         - dialect: DAX
           expression: >-
@@ -1345,16 +1366,20 @@ metrics:
             DATEADD(dim_date[date_key], -1, MONTH)) RETURN IF(NOT ISBLANK(this_month) &&
             NOT ISBLANK(last_month), DIVIDE(this_month - last_month, last_month))
     ai_context:
-      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. From 1% to 2% is +100%, not +1%."
+      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted month afterwards, because the month before is needed too. November 2016 is empty, because October is not loaded. From 1% to 2% is +100%, not +1%."
       synonyms: [conversion growth]
   - name: average_order_value_change
     description: "Change of the average order value compared with the previous month."
     datatype: Decimal
     expression:
       sql: >-
-        (SUM(fct_sessions.revenue) / NULLIF(SUM(fct_sessions.transactions), 0)) /
-        NULLIF(LAG(SUM(fct_sessions.revenue) / NULLIF(SUM(fct_sessions.transactions),
-        0)) OVER (ORDER BY dim_date.year, dim_date.month), 0) - 1
+        CASE WHEN COUNT(*) OVER (ORDER BY dim_date.year * 12 + dim_date.month RANGE
+        BETWEEN 1 PRECEDING AND CURRENT ROW) = 2 AND LAG(dim_date.year * 12 +
+        dim_date.month) OVER (ORDER BY dim_date.year * 12 + dim_date.month) =
+        dim_date.year * 12 + dim_date.month - 1 THEN (SUM(fct_sessions.revenue) /
+        NULLIF(SUM(fct_sessions.transactions), 0)) / NULLIF(LAG(SUM(fct_sessions.revenue)
+        / NULLIF(SUM(fct_sessions.transactions), 0)) OVER (ORDER BY dim_date.year,
+        dim_date.month), 0) - 1 END
       nonportable_dialects:
         - dialect: DAX
           expression: >-
@@ -1365,18 +1390,20 @@ metrics:
             RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month),
             DIVIDE(this_month - last_month, last_month))
     ai_context:
-      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. February is +6.3%, but -9.9% without the order of $17,859.50 on 2017-02-14: always say so. December is -17.1%, or -20.5% without the order of $7,003.50 on 2016-12-12."
+      instructions: "Only by month: group by dim_date.year and dim_date.month, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted month afterwards, because the month before is needed too. November 2016 is empty, because October is not loaded. February is +6.3%, but -9.9% without the order of $17,859.50 on 2017-02-14: always say so. December is -17.1%, or -20.5% without the order of $7,003.50 on 2016-12-12."
       synonyms: [AOV growth]
   - name: revenue_weekly_change
     description: "Change of revenue compared with the week before. Empty when one of the two weeks is incomplete."
     datatype: Decimal
     expression:
       sql: >-
-        CASE WHEN BOOL_AND(dim_date.is_complete_week) AND
-        LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start) AND
-        LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) = dim_date.week_start
-        - 7 THEN (SUM(fct_sessions.revenue)) / NULLIF(LAG(SUM(fct_sessions.revenue)) OVER
-        (ORDER BY dim_date.week_start), 0) - 1 END
+        CASE WHEN COUNT(*) OVER (ORDER BY dim_date.week_start - DATE '2016-01-04' RANGE
+        BETWEEN 7 PRECEDING AND CURRENT ROW) = 2 AND BOOL_AND(dim_date.is_complete_week)
+        AND LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start)
+        AND LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) =
+        dim_date.week_start - 7 THEN (SUM(fct_sessions.revenue)) /
+        NULLIF(LAG(SUM(fct_sessions.revenue)) OVER (ORDER BY dim_date.week_start), 0) - 1
+        END
       nonportable_dialects:
         - dialect: DAX
           expression: >-
@@ -1388,19 +1415,21 @@ metrics:
             IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) &&
             NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))
     ai_context:
-      instructions: "Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. Two large orders change the picture, always say so. $17,859.50 on 2017-02-14: the week of 2017-02-13 is +88.4%, but +10.9% without it, and the week of 2017-02-20 is -42.1%, but -1.6% without it. $7,003.50 on 2016-12-12: the week of 2016-12-12 is +3.5%, but -8.9% without it, and the week of 2016-12-19 is -54.1%, but -47.8% without it."
+      instructions: "Only by week: group by dim_date.week_start, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. Two large orders change the picture, always say so. $17,859.50 on 2017-02-14: the week of 2017-02-13 is +88.4%, but +10.9% without it, and the week of 2017-02-20 is -42.1%, but -1.6% without it. $7,003.50 on 2016-12-12: the week of 2016-12-12 is +3.5%, but -8.9% without it, and the week of 2016-12-19 is -54.1%, but -47.8% without it."
       synonyms: [revenue week over week, weekly revenue growth]
   - name: sessions_weekly_change
     description: "Change of visits compared with the week before. Empty when one of the two weeks is incomplete."
     datatype: Decimal
     expression:
       sql: >-
-        CASE WHEN BOOL_AND(dim_date.is_complete_week) AND
-        LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start) AND
-        LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) = dim_date.week_start
-        - 7 THEN (COUNT(CASE WHEN fct_sessions.visits = 1 THEN fct_sessions.session_key
-        END)) / NULLIF(LAG(COUNT(CASE WHEN fct_sessions.visits = 1 THEN
-        fct_sessions.session_key END)) OVER (ORDER BY dim_date.week_start), 0) - 1 END
+        CASE WHEN COUNT(*) OVER (ORDER BY dim_date.week_start - DATE '2016-01-04' RANGE
+        BETWEEN 7 PRECEDING AND CURRENT ROW) = 2 AND BOOL_AND(dim_date.is_complete_week)
+        AND LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start)
+        AND LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) =
+        dim_date.week_start - 7 THEN (COUNT(CASE WHEN fct_sessions.visits = 1 THEN
+        fct_sessions.session_key END)) / NULLIF(LAG(COUNT(CASE WHEN fct_sessions.visits =
+        1 THEN fct_sessions.session_key END)) OVER (ORDER BY dim_date.week_start), 0) - 1
+        END
       nonportable_dialects:
         - dialect: DAX
           expression: >-
@@ -1414,18 +1443,20 @@ metrics:
             IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) &&
             NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))
     ai_context:
-      instructions: "Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. The week of 2017-01-23 (+16.5%) has the peak day 2017-01-24. The weeks of 2016-12-05 (-26.7%) and 2016-12-19 (-23.7%) fall although each has a peak day."
+      instructions: "Only by week: group by dim_date.week_start, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. The week of 2017-01-23 (+16.5%) has the peak day 2017-01-24. The weeks of 2016-12-05 (-26.7%) and 2016-12-19 (-23.7%) fall although each has a peak day."
       synonyms: [sessions week over week, weekly traffic growth]
   - name: users_weekly_change
     description: "Change of users compared with the week before. Empty when one of the two weeks is incomplete."
     datatype: Decimal
     expression:
       sql: >-
-        CASE WHEN BOOL_AND(dim_date.is_complete_week) AND
-        LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start) AND
-        LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) = dim_date.week_start
-        - 7 THEN (COUNT(DISTINCT fct_sessions.visitor_key)) / NULLIF(LAG(COUNT(DISTINCT
-        fct_sessions.visitor_key)) OVER (ORDER BY dim_date.week_start), 0) - 1 END
+        CASE WHEN COUNT(*) OVER (ORDER BY dim_date.week_start - DATE '2016-01-04' RANGE
+        BETWEEN 7 PRECEDING AND CURRENT ROW) = 2 AND BOOL_AND(dim_date.is_complete_week)
+        AND LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start)
+        AND LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) =
+        dim_date.week_start - 7 THEN (COUNT(DISTINCT fct_sessions.visitor_key)) /
+        NULLIF(LAG(COUNT(DISTINCT fct_sessions.visitor_key)) OVER (ORDER BY
+        dim_date.week_start), 0) - 1 END
       nonportable_dialects:
         - dialect: DAX
           expression: >-
@@ -1438,20 +1469,22 @@ metrics:
             IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) &&
             NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))
     ai_context:
-      instructions: "Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete."
+      instructions: "Only by week: group by dim_date.week_start, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete."
       synonyms: [users week over week, weekly user growth]
   - name: bounce_rate_weekly_change
     description: "Relative change of the bounce rate compared with the week before. Empty when one of the two weeks is incomplete."
     datatype: Decimal
     expression:
       sql: >-
-        CASE WHEN BOOL_AND(dim_date.is_complete_week) AND
-        LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start) AND
-        LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) = dim_date.week_start
-        - 7 THEN (SUM(fct_sessions.bounces) / NULLIF(COUNT(CASE WHEN fct_sessions.visits =
-        1 THEN fct_sessions.session_key END), 0)) / NULLIF(LAG(SUM(fct_sessions.bounces) /
-        NULLIF(COUNT(CASE WHEN fct_sessions.visits = 1 THEN fct_sessions.session_key END),
-        0)) OVER (ORDER BY dim_date.week_start), 0) - 1 END
+        CASE WHEN COUNT(*) OVER (ORDER BY dim_date.week_start - DATE '2016-01-04' RANGE
+        BETWEEN 7 PRECEDING AND CURRENT ROW) = 2 AND BOOL_AND(dim_date.is_complete_week)
+        AND LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start)
+        AND LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) =
+        dim_date.week_start - 7 THEN (SUM(fct_sessions.bounces) / NULLIF(COUNT(CASE WHEN
+        fct_sessions.visits = 1 THEN fct_sessions.session_key END), 0)) /
+        NULLIF(LAG(SUM(fct_sessions.bounces) / NULLIF(COUNT(CASE WHEN fct_sessions.visits
+        = 1 THEN fct_sessions.session_key END), 0)) OVER (ORDER BY dim_date.week_start),
+        0) - 1 END
       nonportable_dialects:
         - dialect: DAX
           expression: >-
@@ -1466,17 +1499,18 @@ metrics:
             IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) &&
             NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))
     ai_context:
-      instructions: "Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. A rise is bad. From 40% to 44% is +10%, not +4%."
+      instructions: "Only by week: group by dim_date.week_start, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. A rise is bad. From 40% to 44% is +10%, not +4%."
       synonyms: [bounce rate week over week]
   - name: conversion_rate_weekly_change
     description: "Relative change of the conversion rate compared with the week before. Empty when one of the two weeks is incomplete."
     datatype: Decimal
     expression:
       sql: >-
-        CASE WHEN BOOL_AND(dim_date.is_complete_week) AND
-        LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start) AND
-        LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) = dim_date.week_start
-        - 7 THEN (COUNT(CASE WHEN fct_sessions.transactions >= 1 THEN
+        CASE WHEN COUNT(*) OVER (ORDER BY dim_date.week_start - DATE '2016-01-04' RANGE
+        BETWEEN 7 PRECEDING AND CURRENT ROW) = 2 AND BOOL_AND(dim_date.is_complete_week)
+        AND LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start)
+        AND LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) =
+        dim_date.week_start - 7 THEN (COUNT(CASE WHEN fct_sessions.transactions >= 1 THEN
         fct_sessions.session_key END) / NULLIF(COUNT(CASE WHEN fct_sessions.visits = 1
         THEN fct_sessions.session_key END), 0)) / NULLIF(LAG(COUNT(CASE WHEN
         fct_sessions.transactions >= 1 THEN fct_sessions.session_key END) /
@@ -1498,19 +1532,21 @@ metrics:
             IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) &&
             NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))
     ai_context:
-      instructions: "Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. From 1% to 2% is +100%, not +1%."
+      instructions: "Only by week: group by dim_date.week_start, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. From 1% to 2% is +100%, not +1%."
       synonyms: [conversion week over week, weekly conversion growth]
   - name: average_order_value_weekly_change
     description: "Change of the average order value compared with the week before. Empty when one of the two weeks is incomplete."
     datatype: Decimal
     expression:
       sql: >-
-        CASE WHEN BOOL_AND(dim_date.is_complete_week) AND
-        LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start) AND
-        LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) = dim_date.week_start
-        - 7 THEN (SUM(fct_sessions.revenue) / NULLIF(SUM(fct_sessions.transactions), 0)) /
-        NULLIF(LAG(SUM(fct_sessions.revenue) / NULLIF(SUM(fct_sessions.transactions), 0))
-        OVER (ORDER BY dim_date.week_start), 0) - 1 END
+        CASE WHEN COUNT(*) OVER (ORDER BY dim_date.week_start - DATE '2016-01-04' RANGE
+        BETWEEN 7 PRECEDING AND CURRENT ROW) = 2 AND BOOL_AND(dim_date.is_complete_week)
+        AND LAG(BOOL_AND(dim_date.is_complete_week)) OVER (ORDER BY dim_date.week_start)
+        AND LAG(dim_date.week_start) OVER (ORDER BY dim_date.week_start) =
+        dim_date.week_start - 7 THEN (SUM(fct_sessions.revenue) /
+        NULLIF(SUM(fct_sessions.transactions), 0)) / NULLIF(LAG(SUM(fct_sessions.revenue)
+        / NULLIF(SUM(fct_sessions.transactions), 0)) OVER (ORDER BY dim_date.week_start),
+        0) - 1 END
       nonportable_dialects:
         - dialect: DAX
           expression: >-
@@ -1524,5 +1560,5 @@ metrics:
             IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) &&
             NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))
     ai_context:
-      instructions: "Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. Two large orders change the picture, always say so. $17,859.50 on 2017-02-14: the week of 2017-02-13 is +19.2%, but -29.6% without it, and the week of 2017-02-20 is -12.4%, but +48.3% without it. $7,003.50 on 2016-12-12: the week of 2016-12-12 is -8.3%, but -19.1% without it, and the week of 2016-12-19 is -14.6%, but -3.1% without it."
+      instructions: "Only by week: group by dim_date.week_start, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. Two large orders change the picture, always say so. $17,859.50 on 2017-02-14: the week of 2017-02-13 is +19.2%, but -29.6% without it, and the week of 2017-02-20 is -12.4%, but +48.3% without it. $7,003.50 on 2016-12-12: the week of 2016-12-12 is -8.3%, but -19.1% without it, and the week of 2016-12-19 is -14.6%, but -3.1% without it."
       synonyms: [AOV week over week]

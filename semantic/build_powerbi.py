@@ -24,7 +24,7 @@ from ossie_microsoft import convert_ossie_to_semantic_model
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from semantic_layer.model import MODEL_FILE  # noqa: E402
+from semantic_layer.model import MODEL_FILE, dax, load_model  # noqa: E402
 
 PROJECT_DIR = ROOT / "powerbi"
 
@@ -195,6 +195,24 @@ def calculation_group(name: str, period: str, items: list, precedence: int) -> d
     }
 
 
+def check_comparisons(groups: list[dict]) -> None:
+    """Fail if a % Change differs from the change metric in Ossie, which the AI uses."""
+    percent = {
+        group["name"]: group["calculationGroup"]["calculationItems"][-1]["expression"]
+        for group in groups
+    }
+    formulas = {metric["name"]: dax(metric) for metric in load_model()["metrics"]}
+    for name, formula in formulas.items():
+        if not name.endswith("_change"):
+            continue
+        period = "week" if name.endswith("_weekly_change") else "month"
+        metric = name.removesuffix("_change").removesuffix("_weekly")
+        plain = formulas["total_revenue" if metric == "revenue" else metric]
+        expected = percent[f"{period}_comparison"].replace("SELECTEDMEASURE()", plain)
+        if "".join(expected.split()) != "".join(formula.split()):
+            raise SystemExit(f"{name} in Ossie differs from {period}_comparison in Power BI.")
+
+
 def write_json(path: Path, content: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
@@ -217,7 +235,9 @@ def build_model() -> dict:
             # Marks the date table, which month over month needs.
             table["dataCategory"] = "Time"
 
-    model["tables"].extend(comparisons())
+    groups = comparisons()
+    check_comparisons(groups)
+    model["tables"].extend(groups)
     # Power BI requires this for a calculation group: only our metrics can be used.
     model["discourageImplicitMeasures"] = True
     return bim
