@@ -1020,7 +1020,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. February is +9.3%, but -7.5% without the order of $17,859.50 on 2017-02-14: always say so. December is +25.9%, or +20.6% without the order of $7,003.50 on 2016-12-12.\", \"synonyms\": [\"revenue growth\", \"revenue month over month\"]}"
+                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted month afterwards, because the month before is needed too. November 2016 is empty, because October is not loaded. February is +9.3%, but -7.5% without the order of $17,859.50 on 2017-02-14: always say so. December is +25.9%, or +20.6% without the order of $7,003.50 on 2016-12-12.\", \"synonyms\": [\"revenue growth\", \"revenue month over month\"]}"
               }
             ],
             "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
@@ -1032,7 +1032,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded.\", \"synonyms\": [\"traffic growth\"]}"
+                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted month afterwards, because the month before is needed too. November 2016 is empty, because October is not loaded.\", \"synonyms\": [\"traffic growth\"]}"
               }
             ],
             "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
@@ -1044,7 +1044,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded.\", \"synonyms\": [\"user growth\"]}"
+                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted month afterwards, because the month before is needed too. November 2016 is empty, because October is not loaded.\", \"synonyms\": [\"user growth\"]}"
               }
             ],
             "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
@@ -1056,7 +1056,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. From 40% to 44% is +10%, not +4%.\", \"synonyms\": [\"bounce growth\", \"bounce rate month over month\"]}"
+                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted month afterwards, because the month before is needed too. November 2016 is empty, because October is not loaded. From 40% to 44% is +10%, not +4%.\", \"synonyms\": [\"bounce growth\", \"bounce rate month over month\"]}"
               }
             ],
             "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
@@ -1068,7 +1068,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. From 1% to 2% is +100%, not +1%.\", \"synonyms\": [\"conversion growth\"]}"
+                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted month afterwards, because the month before is needed too. November 2016 is empty, because October is not loaded. From 1% to 2% is +100%, not +1%.\", \"synonyms\": [\"conversion growth\"]}"
               }
             ],
             "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
@@ -1080,7 +1080,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. February is +6.3%, but -9.9% without the order of $17,859.50 on 2017-02-14: always say so. December is -17.1%, or -20.5% without the order of $7,003.50 on 2016-12-12.\", \"synonyms\": [\"AOV growth\"]}"
+                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted month afterwards, because the month before is needed too. November 2016 is empty, because October is not loaded. February is +6.3%, but -9.9% without the order of $17,859.50 on 2017-02-14: always say so. December is -17.1%, or -20.5% without the order of $7,003.50 on 2016-12-12.\", \"synonyms\": [\"AOV growth\"]}"
               }
             ],
             "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
@@ -1092,7 +1092,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. Two large orders change the picture, always say so. $17,859.50 on 2017-02-14: the week of 2017-02-13 is +88.4%, but +10.9% without it, and the week of 2017-02-20 is -42.1%, but -1.6% without it. $7,003.50 on 2016-12-12: the week of 2016-12-12 is +3.5%, but -8.9% without it, and the week of 2016-12-19 is -54.1%, but -47.8% without it.\", \"synonyms\": [\"revenue week over week\", \"weekly revenue growth\"]}"
+                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. Two large orders change the picture, always say so. $17,859.50 on 2017-02-14: the week of 2017-02-13 is +88.4%, but +10.9% without it, and the week of 2017-02-20 is -42.1%, but -1.6% without it. $7,003.50 on 2016-12-12: the week of 2016-12-12 is +3.5%, but -8.9% without it, and the week of 2016-12-19 is -54.1%, but -47.8% without it.\", \"synonyms\": [\"revenue week over week\", \"weekly revenue growth\"]}"
               }
             ],
             "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
@@ -1104,7 +1104,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. The week of 2017-01-23 (+16.5%) has the peak day 2017-01-24. The weeks of 2016-12-05 (-26.7%) and 2016-12-19 (-23.7%) fall although each has a peak day.\", \"synonyms\": [\"sessions week over week\", \"weekly traffic growth\"]}"
+                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. The week of 2017-01-23 (+16.5%) has the peak day 2017-01-24. The weeks of 2016-12-05 (-26.7%) and 2016-12-19 (-23.7%) fall although each has a peak day.\", \"synonyms\": [\"sessions week over week\", \"weekly traffic growth\"]}"
               }
             ],
             "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
@@ -1116,7 +1116,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete.\", \"synonyms\": [\"users week over week\", \"weekly user growth\"]}"
+                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete.\", \"synonyms\": [\"users week over week\", \"weekly user growth\"]}"
               }
             ],
             "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
@@ -1128,7 +1128,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. A rise is bad. From 40% to 44% is +10%, not +4%.\", \"synonyms\": [\"bounce rate week over week\"]}"
+                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. A rise is bad. From 40% to 44% is +10%, not +4%.\", \"synonyms\": [\"bounce rate week over week\"]}"
               }
             ],
             "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
@@ -1140,7 +1140,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. From 1% to 2% is +100%, not +1%.\", \"synonyms\": [\"conversion week over week\", \"weekly conversion growth\"]}"
+                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. From 1% to 2% is +100%, not +1%.\", \"synonyms\": [\"conversion week over week\", \"weekly conversion growth\"]}"
               }
             ],
             "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
@@ -1152,7 +1152,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. Two large orders change the picture, always say so. $17,859.50 on 2017-02-14: the week of 2017-02-13 is +19.2%, but -29.6% without it, and the week of 2017-02-20 is -12.4%, but +48.3% without it. $7,003.50 on 2016-12-12: the week of 2016-12-12 is -8.3%, but -19.1% without it, and the week of 2016-12-19 is -14.6%, but -3.1% without it.\", \"synonyms\": [\"AOV week over week\"]}"
+                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping: the result would be empty. For one channel, device or country, filter to it. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. Two large orders change the picture, always say so. $17,859.50 on 2017-02-14: the week of 2017-02-13 is +19.2%, but -29.6% without it, and the week of 2017-02-20 is -12.4%, but +48.3% without it. $7,003.50 on 2016-12-12: the week of 2016-12-12 is -8.3%, but -19.1% without it, and the week of 2016-12-19 is -14.6%, but -3.1% without it.\", \"synonyms\": [\"AOV week over week\"]}"
               }
             ],
             "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
@@ -2187,7 +2187,7 @@
     "annotations": [
       {
         "name": "OssieAIContext",
-        "value": "{\"examples\": [\"Which channels bring the most revenue?\", \"Where do visitors leave between viewing a product and buying?\", \"How do device and country affect the bounce rate?\", \"Which products are viewed a lot but never bought?\", \"How did January compare with December?\", \"How did the week of 20 February compare with the week before?\"], \"instructions\": \"Use a metric whenever one fits the question. Data covers 2016-11-01 to 2017-02-28 in Pacific time; say so when a question is about other dates. Amounts are in dollars. State the dates used in every answer. Users are browsers, not people. There is no data about costs, profit or advertising spend. When weeks are compared and one is incomplete, always say which one and how many days it has (dim_date.week_note), and give no change. Known peaks, all real and kept in every number: an order of $17,859.50 on 2017-02-14 (Direct), an order of $7,003.50 on 2016-12-12 (Referral), and three days with 1.5 times the usual visits of their week or more: 2016-12-05 (4,265 visits, mostly more Social), 2016-12-19 (3,222, more Direct, Referral and Organic Search) and 2017-01-24 (3,618, mostly more Direct). When an answer about revenue, order value or visits covers or is compared with such a day, week or month, name the peak. Never remove it, and never guess why it happened.\"}"
+        "value": "{\"examples\": [\"Which channels bring the most revenue?\", \"Where do visitors leave between viewing a product and buying?\", \"How do device and country affect the bounce rate?\", \"Which products are viewed a lot but never bought?\", \"How did January compare with December?\", \"How did the week of 20 February compare with the week before?\"], \"instructions\": \"Use a metric whenever one fits the question. Data covers 2016-11-01 to 2017-02-28 in Pacific time; say so when a question is about other dates. Amounts are in dollars. State the dates used in every answer. Users are browsers, not people. There is no data about costs, profit or advertising spend. When weeks are compared and one is incomplete, always say which one and how many days it has (dim_date.week_note), and give no change. For a change as an amount, read the plain metric for both periods and subtract in the query. Known peaks, all real and kept in every number: an order of $17,859.50 on 2017-02-14 (Direct), an order of $7,003.50 on 2016-12-12 (Referral), and three days with 1.5 times the usual visits of their week or more: 2016-12-05 (4,265 visits, mostly more Social), 2016-12-19 (3,222, more Direct, Referral and Organic Search) and 2017-01-24 (3,618, mostly more Direct). When an answer about revenue, order value or visits covers or is compared with such a day, week or month, name the peak. Never remove it, and never guess why it happened.\"}"
       }
     ],
     "defaultPowerBIDataSourceVersion": "powerBI_V3",
