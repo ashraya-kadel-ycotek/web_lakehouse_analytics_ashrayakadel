@@ -97,6 +97,8 @@ A star schema with 8 dimensions, 4 facts and 3 daily aggregates, as in the guide
 | Check the Ossie file before it is used | A wrong column name passes the official check. Our own checks stop it, and also compare the file with Gold and with the Power BI model | Trust the official check |
 | Bounce rate and cart abandonment say "lower is better" in their notes | Otherwise the AI assistant could call a rise good news | Leave it to the AI |
 | Compare months only month by month | November has nothing before it, so its change is empty | Show 0% |
+| A change is empty when a month or week is missing in between, or when the result is also grouped by something else, such as channel | The AI assistant could otherwise show a wrong number. Grouped by channel, Direct in February would be +2,205% instead of +79.5%. To see one channel, filter to it | Only an instruction for the AI, which it can ignore |
+| The build stops when the % change in Power BI differs from the metric in Ossie | The rule is written in both places, and they must stay the same | Compare by hand |
 
 **Tested from end to end:** one formula in the Ossie file gives $522,574.73 in Gold, in PostgreSQL and in Power BI Desktop. SQL and DAX give the same result for all 25 metrics, in all four months, for all visits, only Referral and only mobile: 300 values compared, 0 different. For the weekly numbers, 1,080 values were compared, also 0 different.
 
