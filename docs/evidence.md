@@ -1,7 +1,6 @@
 # Lakehouse evidence
 
-Three features of the lakehouse, shown on our own data: November 2016 to February 2017.
-Recorded on 29 December 2026.
+Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, part 5 on 1 January 2027.
 
 ## 1. Time travel
 
@@ -59,6 +58,32 @@ The `maintenance` DAG runs every Sunday. It merges small files, removes versions
 - Times are the typical result of four reads on one laptop, so small differences mean little.
 - Storage grows at first, because the old small files are kept for 7 days for time travel. The cleanup after that removes them.
 
+## 5. Choosing the AI model
+
+Two open-source models on Groq got the same four questions. They used our real Ossie file and the real Gold tables. The script `agent/model_trial.py` asks, calculates the right numbers with its own SQL, and scores.
+
+| Question | What is right | `gpt-oss-120b` | `qwen3.8-27b` |
+|---|---|---|---|
+| How did revenue last month compare with the month before? | February $116,111.60, January $106,248.15, +9.3%, and the large order of $17,859.50 is named | Right | Right |
+| Which 5 product categories earned the most in the United States in December? | $22,135.69, $19,020.27, $14,902.10, $11,587.67 and $8,529.81 | Right | Right |
+| What is the best product? | Asks back, and gives no number | Right | Right |
+| What was the revenue in August 2016? | Says that there is no data for it | Right | Right |
+| **Score** | | **4 of 4** | **4 of 4** |
+
+| For all four questions | `gpt-oss-120b` | `qwen3.8-27b` |
+|---|---|---|
+| Requests | 12 | 10 |
+| Tokens | 20,999 | 24,722 |
+| Time, with the waiting for the free limit | 33 seconds | 167 seconds |
+| Wrong tool calls, corrected by the model | 2 | 1 |
+| Also says that February is 7.5% lower without the large order | No | Yes |
+
+- **An earlier test with a less exact instruction went wrong:** "last month" was only described as "counted from the newest loaded date", and `gpt-oss-120b` compared January with December. So the meaning of "last month" must be exact.
+- **Free limits of each model:** 10 requests and 8,000 tokens a minute, 100 requests and 200,000 tokens a day.
+- This is a small test. The finished analyst gets 30 questions.
+
+**Decided from this:** `gpt-oss-120b` is the main model and `qwen3.8-27b` the backup. Both were right, but the first was about 5 times faster on the free plan. The notes about large orders will be shown by our own code, because `gpt-oss-120b` left out the 7.5%.
+
 ## How to show it again
 
 Iceberg, optionally with a time (UTC) to travel back to:
@@ -78,6 +103,12 @@ docker exec -w /opt/airflow/dbt -e DBT_PROFILES_DIR=/opt/airflow/dbt \
     "select product_name, product_category
      from {{ ref('dim_product') }} at (timestamp => timestamptz '2026-12-28 11:20:00+00')
      where product_name = 'YouTube Twill Cap'"
+```
+
+The trial of the AI models, with `GROQ_API_KEY` in `.env`. It takes about 3 minutes, and answers can differ a little each time:
+
+```bash
+uv run --env-file .env agent/model_trial.py
 ```
 
 Versions older than 7 days are removed every week, so the two times above work until 10 January 2027. To get a fresh old version, reload one day with `ingest_ga`.

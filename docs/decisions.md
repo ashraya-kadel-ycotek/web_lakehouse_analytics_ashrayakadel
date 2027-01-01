@@ -180,6 +180,10 @@ Planned on 1 January 2027, now being built. It answers questions in a chat, with
 | Decision | Why | Second option, and why not |
 |---|---|---|
 | An open-source model on Groq, with the Pydantic AI library | Fast, no graphics card needed, and the model is only a name in the settings | Claude: strong with tools, but not open source and it costs more |
+| Main model `gpt-oss-120b`, backup `qwen3.8-27b` | Both answered 4 of 4 trial questions, and the first was about 5 times faster ([evidence](evidence.md)). Each has its own limit, so the backup helps when one is used up | Qwen first: it explained large orders better, but one answer took 91 seconds, and it is only a preview |
+| The free plan of Groq | About 20 questions a day are enough while building | Paid plan: looked at again before the 30 test questions |
+| "Last month" is the newest complete month with data, and our code decides it | In a trial, a model took the wrong month | Let the AI decide |
+| Our code shows the notes about large orders under the answer | The chosen model did not always tell the whole note | Only an instruction to the AI |
 | It reads Gold in DuckLake | The PostgreSQL copy exists only for Power BI | PostgreSQL: simpler, but a second copy of the data |
 | Four locks: read-only users, a locked DuckDB, a check of every SQL, and `query_metric` first | If one lock fails, the next one still holds | Only a rule in the prompt: a model can ignore it |
 | `query_metric` is the normal way: the AI chooses metric, filters and dates, and our code writes the SQL from the Ossie file | The AI can never invent a formula | The AI writes all SQL |
@@ -310,4 +314,4 @@ We first planned August to November 2016, then compared both ranges in full and 
 
 ## Still open
 
-- The AI analyst: which Groq model
+- The AI analyst: being built. Free or paid Groq plan for the 30 test questions
