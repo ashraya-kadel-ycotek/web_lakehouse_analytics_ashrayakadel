@@ -1,0 +1,360 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.1.0/schema.json",
+  "name": "page4",
+  "displayName": "Weekly Summary",
+  "displayOption": "FitToPage",
+  "height": 720,
+  "width": 1280,
+  "visualInteractions": [
+    {
+      "source": "chart_categories",
+      "target": "chart_channels",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "chart_steps",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "comparison_table",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "incomplete_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "slicer_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "table_countries",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "trend_weeks",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_channels",
+      "target": "chart_categories",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_channels",
+      "target": "chart_steps",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_channels",
+      "target": "comparison_table",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_channels",
+      "target": "incomplete_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_channels",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_channels",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_channels",
+      "target": "slicer_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_channels",
+      "target": "table_countries",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_channels",
+      "target": "trend_weeks",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_steps",
+      "target": "chart_categories",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_steps",
+      "target": "chart_channels",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_steps",
+      "target": "comparison_table",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_steps",
+      "target": "incomplete_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_steps",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_steps",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_steps",
+      "target": "slicer_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_steps",
+      "target": "table_countries",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_steps",
+      "target": "trend_weeks",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "chart_categories",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "chart_channels",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "chart_steps",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "incomplete_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "slicer_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "table_countries",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "trend_weeks",
+      "type": "NoFilter"
+    },
+    {
+      "source": "incomplete_week",
+      "target": "chart_categories",
+      "type": "NoFilter"
+    },
+    {
+      "source": "incomplete_week",
+      "target": "chart_channels",
+      "type": "NoFilter"
+    },
+    {
+      "source": "incomplete_week",
+      "target": "chart_steps",
+      "type": "NoFilter"
+    },
+    {
+      "source": "incomplete_week",
+      "target": "comparison_table",
+      "type": "NoFilter"
+    },
+    {
+      "source": "incomplete_week",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "incomplete_week",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "incomplete_week",
+      "target": "slicer_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "incomplete_week",
+      "target": "table_countries",
+      "type": "NoFilter"
+    },
+    {
+      "source": "incomplete_week",
+      "target": "trend_weeks",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_channel",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_channel",
+      "target": "slicer_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_device",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_device",
+      "target": "slicer_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_week",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_week",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_week",
+      "target": "trend_weeks",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "chart_categories",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "chart_channels",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "chart_steps",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "comparison_table",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "incomplete_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "slicer_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "trend_weeks",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_weeks",
+      "target": "chart_categories",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_weeks",
+      "target": "chart_channels",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_weeks",
+      "target": "chart_steps",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_weeks",
+      "target": "comparison_table",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_weeks",
+      "target": "incomplete_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_weeks",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_weeks",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_weeks",
+      "target": "slicer_week",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_weeks",
+      "target": "table_countries",
+      "type": "NoFilter"
+    }
+  ]
+}

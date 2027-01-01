@@ -1,0 +1,180 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.1.0/schema.json",
+  "name": "page3",
+  "displayName": "Conversion & Product Performance",
+  "displayOption": "FitToPage",
+  "height": 720,
+  "width": 1280,
+  "visualInteractions": [
+    {
+      "source": "card_abandonment",
+      "target": "table_never_bought",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "card_abandonment",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "funnel_steps",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "chart_categories",
+      "target": "table_steps",
+      "type": "NoFilter"
+    },
+    {
+      "source": "funnel_steps",
+      "target": "card_abandonment",
+      "type": "NoFilter"
+    },
+    {
+      "source": "funnel_steps",
+      "target": "chart_categories",
+      "type": "NoFilter"
+    },
+    {
+      "source": "funnel_steps",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "funnel_steps",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "funnel_steps",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "funnel_steps",
+      "target": "table_never_bought",
+      "type": "NoFilter"
+    },
+    {
+      "source": "funnel_steps",
+      "target": "table_steps",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_channel",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_channel",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_channel",
+      "target": "table_never_bought",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_device",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_device",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_device",
+      "target": "table_never_bought",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_month",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_month",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_month",
+      "target": "table_never_bought",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_never_bought",
+      "target": "card_abandonment",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_never_bought",
+      "target": "chart_categories",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_never_bought",
+      "target": "funnel_steps",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_never_bought",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_never_bought",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_never_bought",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_never_bought",
+      "target": "table_steps",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_steps",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_steps",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_steps",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_steps",
+      "target": "table_never_bought",
+      "type": "NoFilter"
+    }
+  ]
+}

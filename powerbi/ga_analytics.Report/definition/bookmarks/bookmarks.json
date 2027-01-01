@@ -1,0 +1,17 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmarksMetadata/1.0.0/schema.json",
+  "items": [
+    {
+      "name": "reset_page1"
+    },
+    {
+      "name": "reset_page2"
+    },
+    {
+      "name": "reset_page3"
+    },
+    {
+      "name": "reset_page4"
+    }
+  ]
+}
