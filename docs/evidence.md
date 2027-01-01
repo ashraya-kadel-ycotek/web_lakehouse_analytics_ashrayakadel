@@ -73,6 +73,7 @@ DuckLake, with a time that is still kept:
 ```bash
 docker exec -w /opt/airflow/dbt -e DBT_PROFILES_DIR=/opt/airflow/dbt \
     -e DBT_TARGET_PATH=/tmp/demo -e DBT_LOG_PATH=/tmp/demo \
+    -e DBT_SEND_ANONYMOUS_USAGE_STATS=false \
     web-analytics-airflow-scheduler /home/airflow/dbt-venv/bin/dbt --quiet show --inline \
     "select product_name, product_category
      from {{ ref('dim_product') }} at (timestamp => timestamptz '2026-12-28 11:20:00+00')

@@ -50,3 +50,6 @@ Thumbs.db
 *.tmp
 /airflow/config/simple_auth_manager_passwords.json
 /claude_notes/
+
+# Older agent project, only for reference
+/denzing-bootcamp-project/

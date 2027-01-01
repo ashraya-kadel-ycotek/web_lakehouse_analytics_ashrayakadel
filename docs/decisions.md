@@ -173,6 +173,26 @@ It starts by itself when the Gold audit passes.
 
 Maintenance does not need the Ossie file: it changes files, not tables, columns or values. It already fails if any value changes.
 
+## AI analyst
+
+Planned on 1 January 2027, now being built. It answers questions in a chat, with the same numbers as Power BI.
+
+| Decision | Why | Second option, and why not |
+|---|---|---|
+| An open-source model on Groq, with the Pydantic AI library | Fast, no graphics card needed, and the model is only a name in the settings | Claude: strong with tools, but not open source and it costs more |
+| It reads Gold in DuckLake | The PostgreSQL copy exists only for Power BI | PostgreSQL: simpler, but a second copy of the data |
+| Four locks: read-only users, a locked DuckDB, a check of every SQL, and `query_metric` first | If one lock fails, the next one still holds | Only a rule in the prompt: a model can ignore it |
+| `query_metric` is the normal way: the AI chooses metric, filters and dates, and our code writes the SQL from the Ossie file | The AI can never invent a formula | The AI writes all SQL |
+| Free SQL only as a fallback, labelled "not a governed metric" | Some questions fit no metric, and the reader must see the difference | No free SQL: fewer questions can be answered |
+| The tools run in their own MCP server | Only this part knows the data passwords, and it can be tested without an AI | Everything in one program |
+| Tools that read data are on the MCP server. Tools that change the page (choice buttons, charts) are in the chat app | The chart needs the last result, and the app already has it | All tools on the server: it would have to remember every chat |
+| Always the current version of the data, no time travel | Old versions are removed after 7 days and miss newer columns | Old versions too: more to test for a rare question |
+| One plain HTML page | One page is enough, without a build step | React, as in the guide: more work |
+| Chats in JSON files, and a log as JSON lines | One user on one computer, easy to read | Tables in PostgreSQL |
+| Our code collects the numbers of the weekly summary, and the AI writes the text | Always the same numbers as the report page | The AI collects them: it can forget one |
+| Charts are checked by our code and drawn without a library | Only columns of the real result can be drawn | A chart library |
+| 30 test questions, scored by a script. Target: 26 right | The same check can be repeated after every change | A second AI as the judge: it can be wrong too |
+
 ## Weekly maintenance
 
 | Decision | Why | Alternative |
@@ -234,6 +254,7 @@ An aggregate is a small table with the totals already added up, one row per day 
 | Dimensions loaded by date | Rebuilt from all loaded dates | Old names cannot return |
 | Airflow 3.4 | 3.3.2 | Already built and tested |
 | Columns of `dim_date` and `dim_product` | One more each: `month_label` and `category_short` | Readable names in the report: `2017-02 (February)`, and `Drinkware` instead of its full path |
+| React chat page | One plain HTML page | No build step, and one page is enough |
 | Only the ISO week number in `dim_date` | `week_start`, `week_label`, `is_complete_week` and `week_note` added | A week over New Year stays whole, and incomplete weeks are marked and not compared |
 
 `fct_sessions` also has five extra columns: four funnel flags, needed for cart abandonment, and Google's direct flag.
@@ -289,4 +310,4 @@ We first planned August to November 2016, then compared both ranges in full and 
 
 ## Still open
 
-- The Power BI report
+- The AI analyst: which Groq model
