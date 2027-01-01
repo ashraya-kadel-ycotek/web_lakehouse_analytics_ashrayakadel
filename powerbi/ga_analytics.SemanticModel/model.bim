@@ -1,0 +1,2196 @@
+{
+  "name": "ga_analytics",
+  "compatibilityLevel": 1600,
+  "model": {
+    "tables": [
+      {
+        "name": "dim_date",
+        "columns": [
+          {
+            "name": "date_key",
+            "sourceColumn": "date_key",
+            "dataType": "dateTime",
+            "description": "The date. Primary key.",
+            "formatString": "yyyy-mm-dd",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"date\", \"day\"]}"
+              }
+            ],
+            "isKey": true
+          },
+          {
+            "name": "day",
+            "sourceColumn": "day",
+            "dataType": "int64",
+            "description": "Day of the month."
+          },
+          {
+            "name": "iso_week",
+            "sourceColumn": "iso_week",
+            "dataType": "int64",
+            "description": "ISO week number."
+          },
+          {
+            "name": "month",
+            "sourceColumn": "month",
+            "dataType": "int64",
+            "description": "Month number.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"month number\"]}"
+              }
+            ]
+          },
+          {
+            "name": "quarter",
+            "sourceColumn": "quarter",
+            "dataType": "int64",
+            "description": "Quarter number."
+          },
+          {
+            "name": "year",
+            "sourceColumn": "year",
+            "dataType": "int64",
+            "description": "Year."
+          },
+          {
+            "name": "month_label",
+            "sourceColumn": "month_label",
+            "dataType": "string",
+            "description": "Year and month as text, such as 2017-02 (February). Sorts in date order.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"month name\", \"year and month\"]}"
+              }
+            ]
+          },
+          {
+            "name": "is_weekend",
+            "sourceColumn": "is_weekend",
+            "dataType": "boolean",
+            "description": "True on Saturday and Sunday.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"weekend\"]}"
+              }
+            ]
+          },
+          {
+            "name": "week_start",
+            "sourceColumn": "week_start",
+            "dataType": "dateTime",
+            "description": "Monday of the week. A week runs from Monday to Sunday and can lie in two months or years.",
+            "formatString": "yyyy-mm-dd",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Always group by this for weeks, never by year and iso_week: 2017-01-01 would be split from its week.\", \"synonyms\": [\"week\", \"weekly\", \"by week\"]}"
+              }
+            ]
+          },
+          {
+            "name": "week_label",
+            "sourceColumn": "week_label",
+            "dataType": "string",
+            "description": "First and last day of the week as text, such as 2017-02-20 to 2017-02-26. Ends with (incomplete) when not all 7 days are loaded. Sorts in date order.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"week name\", \"week dates\"]}"
+              }
+            ]
+          },
+          {
+            "name": "is_complete_week",
+            "sourceColumn": "is_complete_week",
+            "dataType": "boolean",
+            "description": "True when all 7 days of the week are loaded.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Never compare an incomplete week with another week. Say that it is incomplete. The latest complete week starts on 2017-02-20.\", \"synonyms\": [\"complete week\", \"full week\"]}"
+              }
+            ]
+          },
+          {
+            "name": "week_note",
+            "sourceColumn": "week_note",
+            "dataType": "string",
+            "description": "Says which week this one is compared with, or which of the two weeks is incomplete, with the number of loaded days.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Read it for every question that compares weeks. When it does not start with Compared, tell the user its text and give no change.\", \"synonyms\": [\"incomplete week\", \"missing days\", \"why is there no comparison\"]}"
+              }
+            ]
+          }
+        ],
+        "description": "One row per day of 2016 and 2017. The latest loaded date must come from the facts, not from here.",
+        "partitions": [
+          {
+            "name": "dim_date",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"dim_date\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "OssieAIContext",
+            "value": "{\"instructions\": \"Covers all of 2016 and 2017, but data exists only from 2016-11-01 to 2017-02-28.\"}"
+          }
+        ],
+        "dataCategory": "Time"
+      },
+      {
+        "name": "dim_visitor",
+        "columns": [
+          {
+            "name": "visitor_key",
+            "sourceColumn": "visitor_key",
+            "dataType": "int64",
+            "description": "Integer made from the MD5 hash of the visitor ID. Primary key.",
+            "isHidden": true,
+            "isKey": true
+          },
+          {
+            "name": "full_visitor_id",
+            "sourceColumn": "full_visitor_id",
+            "dataType": "string",
+            "description": "Pseudonymous browser ID. Always text."
+          },
+          {
+            "name": "first_seen_date",
+            "sourceColumn": "first_seen_date",
+            "dataType": "dateTime",
+            "description": "First loaded date with a session.",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "last_seen_date",
+            "sourceColumn": "last_seen_date",
+            "dataType": "dateTime",
+            "description": "Last loaded date with a session.",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "first_channel",
+            "sourceColumn": "first_channel",
+            "dataType": "string",
+            "description": "Channel of the earliest loaded session.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"first contact\"]}"
+              }
+            ]
+          },
+          {
+            "name": "lifetime_sessions",
+            "sourceColumn": "lifetime_sessions",
+            "dataType": "int64",
+            "description": "Number of loaded sessions. Visits before the loaded dates are not included."
+          },
+          {
+            "name": "is_purchaser",
+            "sourceColumn": "is_purchaser",
+            "dataType": "boolean",
+            "description": "True when any loaded session has a transaction."
+          }
+        ],
+        "description": "One row per visitor. A visitor is a browser, not a person. Holds current values only.",
+        "partitions": [
+          {
+            "name": "dim_visitor",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"dim_visitor\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "OssieAIContext",
+            "value": "{\"instructions\": \"A visitor is a browser, not a person.\"}"
+          }
+        ]
+      },
+      {
+        "name": "dim_channel",
+        "columns": [
+          {
+            "name": "channel_key",
+            "sourceColumn": "channel_key",
+            "dataType": "int64",
+            "description": "Integer made from the MD5 hash of the six channel details. Primary key.",
+            "isHidden": true,
+            "isKey": true
+          },
+          {
+            "name": "channel_grouping",
+            "sourceColumn": "channel_grouping",
+            "dataType": "string",
+            "description": "Marketing channel that Google credits. Use this for channel reports.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"channel\", \"marketing channel\", \"traffic channel\"]}"
+              }
+            ]
+          },
+          {
+            "name": "traffic_source",
+            "sourceColumn": "traffic_source",
+            "dataType": "string",
+            "description": "Where the visit came from. Do not use it to find direct visits.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"source\", \"website\"]}"
+              }
+            ]
+          },
+          {
+            "name": "traffic_medium",
+            "sourceColumn": "traffic_medium",
+            "dataType": "string",
+            "description": "Type of traffic. (none) means direct traffic.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"medium\"]}"
+              }
+            ]
+          },
+          {
+            "name": "campaign",
+            "sourceColumn": "campaign",
+            "dataType": "string",
+            "description": "Campaign name. Unknown means that no campaign was recorded.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"campaign name\", \"marketing campaign\"]}"
+              }
+            ]
+          },
+          {
+            "name": "keyword",
+            "sourceColumn": "keyword",
+            "dataType": "string",
+            "description": "Search keyword. Mostly Unknown."
+          },
+          {
+            "name": "ad_content",
+            "sourceColumn": "ad_content",
+            "dataType": "string",
+            "description": "Ad text label. Mostly Unknown."
+          },
+          {
+            "name": "is_paid",
+            "sourceColumn": "is_paid",
+            "dataType": "boolean",
+            "description": "True for Google's advertising channels: Paid Search, Display and Other Advertising.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"paid traffic\", \"advertising\", \"ads\"]}"
+              }
+            ]
+          }
+        ],
+        "description": "One row per combination of channel, source, medium, campaign, keyword and ad content.",
+        "partitions": [
+          {
+            "name": "dim_channel",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"dim_channel\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "dim_device",
+        "columns": [
+          {
+            "name": "device_key",
+            "sourceColumn": "device_key",
+            "dataType": "int64",
+            "description": "Integer made from the MD5 hash of device type, browser and operating system. Primary key.",
+            "isHidden": true,
+            "isKey": true
+          },
+          {
+            "name": "device_category",
+            "sourceColumn": "device_category",
+            "dataType": "string",
+            "description": "desktop, mobile or tablet.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"device\", \"device type\", \"phone or computer\"]}"
+              }
+            ]
+          },
+          {
+            "name": "browser",
+            "sourceColumn": "browser",
+            "dataType": "string",
+            "description": "Browser name."
+          },
+          {
+            "name": "operating_system",
+            "sourceColumn": "operating_system",
+            "dataType": "string",
+            "description": "Operating system name.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"OS\"]}"
+              }
+            ]
+          },
+          {
+            "name": "is_mobile",
+            "sourceColumn": "is_mobile",
+            "dataType": "boolean",
+            "description": "True for a mobile device."
+          }
+        ],
+        "description": "One row per device type, browser and operating system.",
+        "partitions": [
+          {
+            "name": "dim_device",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"dim_device\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "dim_geography",
+        "columns": [
+          {
+            "name": "geography_key",
+            "sourceColumn": "geography_key",
+            "dataType": "int64",
+            "description": "Integer made from the MD5 hash of country, region, metro and city. Primary key.",
+            "isHidden": true,
+            "isKey": true
+          },
+          {
+            "name": "continent",
+            "sourceColumn": "continent",
+            "dataType": "string",
+            "description": "Continent."
+          },
+          {
+            "name": "sub_continent",
+            "sourceColumn": "sub_continent",
+            "dataType": "string",
+            "description": "Sub-continent."
+          },
+          {
+            "name": "country",
+            "sourceColumn": "country",
+            "dataType": "string",
+            "description": "Country.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"nation\", \"market\"]}"
+              }
+            ]
+          },
+          {
+            "name": "region",
+            "sourceColumn": "region",
+            "dataType": "string",
+            "description": "Region. Names repeat across countries."
+          },
+          {
+            "name": "metro",
+            "sourceColumn": "metro",
+            "dataType": "string",
+            "description": "Metropolitan area."
+          },
+          {
+            "name": "city",
+            "sourceColumn": "city",
+            "dataType": "string",
+            "description": "City. Names repeat across countries.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"town\"]}"
+              }
+            ]
+          }
+        ],
+        "description": "One row per place. Country is the most reliable level: most cities are Unknown.",
+        "partitions": [
+          {
+            "name": "dim_geography",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"dim_geography\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "dim_page",
+        "columns": [
+          {
+            "name": "page_key",
+            "sourceColumn": "page_key",
+            "dataType": "int64",
+            "description": "Integer made from the MD5 hash of host name and page path. Primary key.",
+            "isHidden": true,
+            "isKey": true
+          },
+          {
+            "name": "hostname",
+            "sourceColumn": "hostname",
+            "dataType": "string",
+            "description": "Website host name."
+          },
+          {
+            "name": "page_path",
+            "sourceColumn": "page_path",
+            "dataType": "string",
+            "description": "Page address without the host name.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"URL\", \"page address\"]}"
+              }
+            ]
+          },
+          {
+            "name": "page_title",
+            "sourceColumn": "page_title",
+            "dataType": "string",
+            "description": "Latest page title.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"page\", \"web page\"]}"
+              }
+            ]
+          },
+          {
+            "name": "page_path_level_1",
+            "sourceColumn": "page_path_level_1",
+            "dataType": "string",
+            "description": "First part of the page path."
+          }
+        ],
+        "description": "One row per page, plus one Unknown page for sessions without a landing page.",
+        "partitions": [
+          {
+            "name": "dim_page",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"dim_page\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "dim_product",
+        "columns": [
+          {
+            "name": "product_key",
+            "sourceColumn": "product_key",
+            "dataType": "int64",
+            "description": "Integer made from the MD5 hash of the SKU. Primary key.",
+            "isHidden": true,
+            "isKey": true
+          },
+          {
+            "name": "product_sku",
+            "sourceColumn": "product_sku",
+            "dataType": "string",
+            "description": "Product code.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"SKU\", \"product code\"]}"
+              }
+            ]
+          },
+          {
+            "name": "product_name",
+            "sourceColumn": "product_name",
+            "dataType": "string",
+            "description": "Latest product name.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"product\", \"item\", \"article\"]}"
+              }
+            ]
+          },
+          {
+            "name": "product_category",
+            "sourceColumn": "product_category",
+            "dataType": "string",
+            "description": "Category the product name was most often clicked, viewed or added to cart from. If there is none, the category on the sale. A brand page is used only when nothing else is known. Otherwise Unknown.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"category\", \"product type\"]}"
+              }
+            ]
+          },
+          {
+            "name": "product_brand",
+            "sourceColumn": "product_brand",
+            "dataType": "string",
+            "description": "Latest brand. Unknown for almost all products, so do not report by brand."
+          },
+          {
+            "name": "category_short",
+            "sourceColumn": "category_short",
+            "dataType": "string",
+            "description": "Last part of product_category, for charts: Home/Apparel/ is Apparel.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Two categories can share a short name. Use product_category to tell them apart.\", \"synonyms\": [\"short category\", \"category name\"]}"
+              }
+            ]
+          }
+        ],
+        "description": "One row per SKU. The SKU changes between viewing and buying, so group reports by product_name.",
+        "partitions": [
+          {
+            "name": "dim_product",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"dim_product\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "OssieAIContext",
+            "value": "{\"instructions\": \"Group by product_name, not by product_sku: the SKU changes between viewing and buying.\"}"
+          }
+        ]
+      },
+      {
+        "name": "dim_ecommerce_action",
+        "columns": [
+          {
+            "name": "action_type",
+            "sourceColumn": "action_type",
+            "dataType": "int64",
+            "description": "Action code, 0 to 8. Primary key.",
+            "isKey": true
+          },
+          {
+            "name": "action_name",
+            "sourceColumn": "action_name",
+            "dataType": "string",
+            "description": "What the visitor did.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"action\", \"shopping step\"]}"
+              }
+            ]
+          }
+        ],
+        "description": "Google's fixed list of ecommerce actions.",
+        "partitions": [
+          {
+            "name": "dim_ecommerce_action",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"dim_ecommerce_action\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "fct_sessions",
+        "columns": [
+          {
+            "name": "session_key",
+            "sourceColumn": "session_key",
+            "dataType": "string",
+            "description": "Session key from Silver. Primary key.",
+            "isHidden": true,
+            "isKey": true
+          },
+          {
+            "name": "session_date",
+            "sourceColumn": "session_date",
+            "dataType": "dateTime",
+            "description": "Reporting date in Pacific time. Joins to dim_date.",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "visitor_key",
+            "sourceColumn": "visitor_key",
+            "dataType": "int64",
+            "description": "Joins to dim_visitor.",
+            "isHidden": true
+          },
+          {
+            "name": "channel_key",
+            "sourceColumn": "channel_key",
+            "dataType": "int64",
+            "description": "Joins to dim_channel.",
+            "isHidden": true
+          },
+          {
+            "name": "device_key",
+            "sourceColumn": "device_key",
+            "dataType": "int64",
+            "description": "Joins to dim_device.",
+            "isHidden": true
+          },
+          {
+            "name": "geography_key",
+            "sourceColumn": "geography_key",
+            "dataType": "int64",
+            "description": "Joins to dim_geography.",
+            "isHidden": true
+          },
+          {
+            "name": "landing_page_key",
+            "sourceColumn": "landing_page_key",
+            "dataType": "int64",
+            "description": "Page Google marked as the entrance. Joins to dim_page.",
+            "isHidden": true
+          },
+          {
+            "name": "visits",
+            "sourceColumn": "visits",
+            "dataType": "int64",
+            "description": "1 for a session. The Sessions metric counts rows where it is 1.",
+            "isHidden": true
+          },
+          {
+            "name": "pageviews",
+            "sourceColumn": "pageviews",
+            "dataType": "int64",
+            "description": "Number of pages viewed. 0 when none were recorded.",
+            "isHidden": true
+          },
+          {
+            "name": "bounces",
+            "sourceColumn": "bounces",
+            "dataType": "int64",
+            "description": "1 for a bounced session, otherwise 0.",
+            "isHidden": true
+          },
+          {
+            "name": "time_on_site_seconds",
+            "sourceColumn": "time_on_site_seconds",
+            "dataType": "int64",
+            "description": "Session length in seconds. NULL when not recorded."
+          },
+          {
+            "name": "transactions",
+            "sourceColumn": "transactions",
+            "dataType": "int64",
+            "description": "Number of orders. 0 when there were none.",
+            "isHidden": true
+          },
+          {
+            "name": "revenue",
+            "sourceColumn": "revenue",
+            "dataType": "decimal",
+            "description": "Google's session total. 0 without an order, NULL when the amount is not known. Goods only, except from 5 August to about 14 September 2016, when it includes tax and shipping.",
+            "isHidden": true
+          },
+          {
+            "name": "has_product_view",
+            "sourceColumn": "has_product_view",
+            "dataType": "boolean",
+            "description": "True when a product page was viewed."
+          },
+          {
+            "name": "has_add_to_cart",
+            "sourceColumn": "has_add_to_cart",
+            "dataType": "boolean",
+            "description": "True when a product was added to the cart."
+          },
+          {
+            "name": "has_checkout",
+            "sourceColumn": "has_checkout",
+            "dataType": "boolean",
+            "description": "True when checkout was reached."
+          },
+          {
+            "name": "has_purchase",
+            "sourceColumn": "has_purchase",
+            "dataType": "boolean",
+            "description": "True when the session has an order."
+          },
+          {
+            "name": "is_true_direct",
+            "sourceColumn": "is_true_direct",
+            "dataType": "boolean",
+            "description": "True when Google flagged the visit as direct, even if it credits another channel.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"came directly\", \"direct flag\"]}"
+              }
+            ]
+          }
+        ],
+        "description": "One row per session. The headline revenue is here. Never add it up after joining to hits or products.",
+        "partitions": [
+          {
+            "name": "fct_sessions",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"fct_sessions\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "OssieAIContext",
+            "value": "{\"instructions\": \"Main table for sessions, users, revenue, conversion and the funnel.\"}"
+          }
+        ],
+        "measures": [
+          {
+            "name": "sessions",
+            "expression": "CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))",
+            "description": "Number of visits. A visit that crosses midnight counts as two, as Google does.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Three days have 1.5 times the usual visits of their week or more: 2016-12-05, 2016-12-19 and 2017-01-24. Name them when they are in the period.\", \"synonyms\": [\"visits\", \"traffic\"]}"
+              }
+            ],
+            "formatString": "#,0"
+          },
+          {
+            "name": "users",
+            "expression": "DISTINCTCOUNT(fct_sessions[visitor_key])",
+            "description": "Number of different visitors. A visitor is a browser, not a person.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Never add up users of several days or groups. Count them again for the whole period.\", \"synonyms\": [\"visitors\", \"unique visitors\", \"people\"]}"
+              }
+            ],
+            "formatString": "#,0"
+          },
+          {
+            "name": "total_revenue",
+            "expression": "SUM(fct_sessions[revenue])",
+            "description": "Money from orders in dollars. Goods only, without tax and shipping.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Two large orders raise their day, week and month: $17,859.50 on 2017-02-14 (Direct) and $7,003.50 on 2016-12-12 (Referral). Say so when these are shown or compared.\", \"synonyms\": [\"revenue\", \"sales\", \"income\", \"turnover\", \"money earned\"]}"
+              }
+            ],
+            "formatString": "$#,0.00"
+          },
+          {
+            "name": "orders",
+            "expression": "SUM(fct_sessions[transactions])",
+            "description": "Number of orders.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"transactions\", \"purchases\", \"number of sales\"]}"
+              }
+            ],
+            "formatString": "#,0"
+          },
+          {
+            "name": "buying_sessions",
+            "expression": "COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[transactions] >= 1)), 0)",
+            "description": "Visits with at least one order. The last step of the funnel.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"purchase sessions\", \"visits with a purchase\"]}"
+              }
+            ],
+            "formatString": "#,0"
+          },
+          {
+            "name": "bounce_rate",
+            "expression": "DIVIDE(SUM(fct_sessions[bounces]), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1)))",
+            "description": "Share of visits that left after one interaction.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Lower is better.\", \"synonyms\": [\"bounces\", \"left immediately\"]}"
+              }
+            ],
+            "formatString": "0.00%"
+          },
+          {
+            "name": "conversion_rate",
+            "expression": "DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[transactions] >= 1)), 0), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1)))",
+            "description": "Share of visits with at least one order.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Based on visits, not on users or orders.\", \"synonyms\": [\"conversion\", \"share of visits that buy\"]}"
+              }
+            ],
+            "formatString": "0.00%"
+          },
+          {
+            "name": "average_order_value",
+            "expression": "DIVIDE(SUM(fct_sessions[revenue]), SUM(fct_sessions[transactions]))",
+            "description": "Revenue per order in dollars.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Two large orders raise it: $17,859.50 on 2017-02-14 (February is $158.41 with it, $134.22 without) and $7,003.50 on 2016-12-12 (December is $115.40 with it, $110.64 without).\", \"synonyms\": [\"AOV\", \"basket size\", \"average order\"]}"
+              }
+            ],
+            "formatString": "$#,0.00"
+          },
+          {
+            "name": "cart_abandonment",
+            "expression": "DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_add_to_cart] = TRUE()), KEEPFILTERS(fct_sessions[has_purchase] = FALSE())), 0), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_add_to_cart] = TRUE())))",
+            "description": "Share of visits with an add to cart that did not buy in the same visit. Purchases without a recorded add to cart are left out.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Lower is better.\", \"synonyms\": [\"abandoned carts\", \"cart abandonment rate\"]}"
+              }
+            ],
+            "formatString": "0.00%"
+          },
+          {
+            "name": "product_view_sessions",
+            "expression": "COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_product_view] = TRUE())), 0)",
+            "description": "Visits that viewed a product. The first step of the funnel.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"visits that viewed a product\"]}"
+              }
+            ],
+            "formatString": "#,0"
+          },
+          {
+            "name": "cart_sessions",
+            "expression": "COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_add_to_cart] = TRUE())), 0)",
+            "description": "Visits that added a product to the cart. The second step of the funnel.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"add to cart visits\"]}"
+              }
+            ],
+            "formatString": "#,0"
+          },
+          {
+            "name": "checkout_sessions",
+            "expression": "COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_checkout] = TRUE())), 0)",
+            "description": "Visits that reached checkout. The third step of the funnel.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"checkout visits\"]}"
+              }
+            ],
+            "formatString": "#,0"
+          },
+          {
+            "name": "view_to_cart_rate",
+            "expression": "DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_add_to_cart] = TRUE())), 0), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_product_view] = TRUE())))",
+            "description": "Visits that added to the cart, as a share of visits that viewed a product.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Compares two counts of visits. It can pass 100% for a small group, because Google does not record every step of every visit.\", \"synonyms\": [\"view to cart\", \"add to cart rate\"]}"
+              }
+            ],
+            "formatString": "0.00%"
+          },
+          {
+            "name": "cart_to_checkout_rate",
+            "expression": "DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_checkout] = TRUE())), 0), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_add_to_cart] = TRUE())))",
+            "description": "Visits that reached checkout, as a share of visits that added to the cart.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Compares two counts of visits. It can pass 100% for a small group, because Google does not record every step of every visit.\", \"synonyms\": [\"cart to checkout\", \"checkout rate\"]}"
+              }
+            ],
+            "formatString": "0.00%"
+          },
+          {
+            "name": "checkout_to_purchase_rate",
+            "expression": "DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[transactions] >= 1)), 0), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_checkout] = TRUE())))",
+            "description": "Visits that bought, as a share of visits that reached checkout.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Compares two counts of visits. It can pass 100% for a small group, because Google does not record every step of every visit.\", \"synonyms\": [\"checkout to purchase\", \"checkout completion\"]}"
+              }
+            ],
+            "formatString": "0.00%"
+          },
+          {
+            "name": "revenue_change",
+            "expression": "VAR this_month = SUM(fct_sessions[revenue]) VAR last_month = CALCULATE(SUM(fct_sessions[revenue]), DATEADD(dim_date[date_key], -1, MONTH)) RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month), DIVIDE(this_month - last_month, last_month))",
+            "description": "Change of revenue compared with the previous month.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. February is +9.3%, but -7.5% without the order of $17,859.50 on 2017-02-14: always say so. December is +25.9%, or +20.6% without the order of $7,003.50 on 2016-12-12.\", \"synonyms\": [\"revenue growth\", \"revenue month over month\"]}"
+              }
+            ],
+            "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
+          },
+          {
+            "name": "sessions_change",
+            "expression": "VAR this_month = CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1)) VAR last_month = CALCULATE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1)), DATEADD(dim_date[date_key], -1, MONTH)) RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month), DIVIDE(this_month - last_month, last_month))",
+            "description": "Change of visits compared with the previous month.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded.\", \"synonyms\": [\"traffic growth\"]}"
+              }
+            ],
+            "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
+          },
+          {
+            "name": "users_change",
+            "expression": "VAR this_month = DISTINCTCOUNT(fct_sessions[visitor_key]) VAR last_month = CALCULATE(DISTINCTCOUNT(fct_sessions[visitor_key]), DATEADD(dim_date[date_key], -1, MONTH)) RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month), DIVIDE(this_month - last_month, last_month))",
+            "description": "Change of users compared with the previous month.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded.\", \"synonyms\": [\"user growth\"]}"
+              }
+            ],
+            "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
+          },
+          {
+            "name": "bounce_rate_change",
+            "expression": "VAR this_month = DIVIDE(SUM(fct_sessions[bounces]), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))) VAR last_month = CALCULATE(DIVIDE(SUM(fct_sessions[bounces]), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))), DATEADD(dim_date[date_key], -1, MONTH)) RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month), DIVIDE(this_month - last_month, last_month))",
+            "description": "Relative change of the bounce rate compared with the previous month. A rise is bad.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. From 40% to 44% is +10%, not +4%.\", \"synonyms\": [\"bounce growth\", \"bounce rate month over month\"]}"
+              }
+            ],
+            "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
+          },
+          {
+            "name": "conversion_rate_change",
+            "expression": "VAR this_month = DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[transactions] >= 1)), 0), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))) VAR last_month = CALCULATE(DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[transactions] >= 1)), 0), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))), DATEADD(dim_date[date_key], -1, MONTH)) RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month), DIVIDE(this_month - last_month, last_month))",
+            "description": "Relative change of the conversion rate compared with the previous month.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. From 1% to 2% is +100%, not +1%.\", \"synonyms\": [\"conversion growth\"]}"
+              }
+            ],
+            "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
+          },
+          {
+            "name": "average_order_value_change",
+            "expression": "VAR this_month = DIVIDE(SUM(fct_sessions[revenue]), SUM(fct_sessions[transactions])) VAR last_month = CALCULATE(DIVIDE(SUM(fct_sessions[revenue]), SUM(fct_sessions[transactions])), DATEADD(dim_date[date_key], -1, MONTH)) RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month), DIVIDE(this_month - last_month, last_month))",
+            "description": "Change of the average order value compared with the previous month.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Only by month: group by dim_date.year and dim_date.month, without any other grouping. November 2016 is empty, because October is not loaded. February is +6.3%, but -9.9% without the order of $17,859.50 on 2017-02-14: always say so. December is -17.1%, or -20.5% without the order of $7,003.50 on 2016-12-12.\", \"synonyms\": [\"AOV growth\"]}"
+              }
+            ],
+            "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
+          },
+          {
+            "name": "revenue_weekly_change",
+            "expression": "VAR this_week = SUM(fct_sessions[revenue]) VAR last_week = CALCULATE(SUM(fct_sessions[revenue]), DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days = COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) && NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))",
+            "description": "Change of revenue compared with the week before. Empty when one of the two weeks is incomplete.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. Two large orders change the picture, always say so. $17,859.50 on 2017-02-14: the week of 2017-02-13 is +88.4%, but +10.9% without it, and the week of 2017-02-20 is -42.1%, but -1.6% without it. $7,003.50 on 2016-12-12: the week of 2016-12-12 is +3.5%, but -8.9% without it, and the week of 2016-12-19 is -54.1%, but -47.8% without it.\", \"synonyms\": [\"revenue week over week\", \"weekly revenue growth\"]}"
+              }
+            ],
+            "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
+          },
+          {
+            "name": "sessions_weekly_change",
+            "expression": "VAR this_week = CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1)) VAR last_week = CALCULATE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1)), DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days = COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) && NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))",
+            "description": "Change of visits compared with the week before. Empty when one of the two weeks is incomplete.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. The week of 2017-01-23 (+16.5%) has the peak day 2017-01-24. The weeks of 2016-12-05 (-26.7%) and 2016-12-19 (-23.7%) fall although each has a peak day.\", \"synonyms\": [\"sessions week over week\", \"weekly traffic growth\"]}"
+              }
+            ],
+            "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
+          },
+          {
+            "name": "users_weekly_change",
+            "expression": "VAR this_week = DISTINCTCOUNT(fct_sessions[visitor_key]) VAR last_week = CALCULATE(DISTINCTCOUNT(fct_sessions[visitor_key]), DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days = COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) && NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))",
+            "description": "Change of users compared with the week before. Empty when one of the two weeks is incomplete.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete.\", \"synonyms\": [\"users week over week\", \"weekly user growth\"]}"
+              }
+            ],
+            "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
+          },
+          {
+            "name": "bounce_rate_weekly_change",
+            "expression": "VAR this_week = DIVIDE(SUM(fct_sessions[bounces]), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))) VAR last_week = CALCULATE(DIVIDE(SUM(fct_sessions[bounces]), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))), DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days = COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) && NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))",
+            "description": "Relative change of the bounce rate compared with the week before. Empty when one of the two weeks is incomplete.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. A rise is bad. From 40% to 44% is +10%, not +4%.\", \"synonyms\": [\"bounce rate week over week\"]}"
+              }
+            ],
+            "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
+          },
+          {
+            "name": "conversion_rate_weekly_change",
+            "expression": "VAR this_week = DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[transactions] >= 1)), 0), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))) VAR last_week = CALCULATE(DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[transactions] >= 1)), 0), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1))), DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days = COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) && NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))",
+            "description": "Relative change of the conversion rate compared with the week before. Empty when one of the two weeks is incomplete.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. From 1% to 2% is +100%, not +1%.\", \"synonyms\": [\"conversion week over week\", \"weekly conversion growth\"]}"
+              }
+            ],
+            "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
+          },
+          {
+            "name": "average_order_value_weekly_change",
+            "expression": "VAR this_week = DIVIDE(SUM(fct_sessions[revenue]), SUM(fct_sessions[transactions])) VAR last_week = CALCULATE(DIVIDE(SUM(fct_sessions[revenue]), SUM(fct_sessions[transactions])), DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days = COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) && NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))",
+            "description": "Change of the average order value compared with the week before. Empty when one of the two weeks is incomplete.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Only by week: group by dim_date.week_start, without any other grouping. Filter the result to the wanted week afterwards, because the week before is needed too. When it is empty, tell the user which week is incomplete, as written in dim_date.week_note. The weeks of 2016-10-31, 2016-11-07 and 2017-02-27 are empty: a week there is incomplete. Two large orders change the picture, always say so. $17,859.50 on 2017-02-14: the week of 2017-02-13 is +19.2%, but -29.6% without it, and the week of 2017-02-20 is -12.4%, but +48.3% without it. $7,003.50 on 2016-12-12: the week of 2016-12-12 is -8.3%, but -19.1% without it, and the week of 2016-12-19 is -14.6%, but -3.1% without it.\", \"synonyms\": [\"AOV week over week\"]}"
+              }
+            ],
+            "formatString": "\u25b2 0.0%;\u25bc 0.0%;0.0%"
+          }
+        ]
+      },
+      {
+        "name": "fct_hits",
+        "columns": [
+          {
+            "name": "session_key",
+            "sourceColumn": "session_key",
+            "dataType": "string",
+            "description": "Session the hit belongs to.",
+            "isHidden": true
+          },
+          {
+            "name": "hit_number",
+            "sourceColumn": "hit_number",
+            "dataType": "int64",
+            "description": "Source hit number. Unique within a session.",
+            "isHidden": true
+          },
+          {
+            "name": "session_date",
+            "sourceColumn": "session_date",
+            "dataType": "dateTime",
+            "description": "Reporting date in Pacific time. Joins to dim_date.",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "visitor_key",
+            "sourceColumn": "visitor_key",
+            "dataType": "int64",
+            "description": "Joins to dim_visitor.",
+            "isHidden": true
+          },
+          {
+            "name": "channel_key",
+            "sourceColumn": "channel_key",
+            "dataType": "int64",
+            "description": "Joins to dim_channel.",
+            "isHidden": true
+          },
+          {
+            "name": "device_key",
+            "sourceColumn": "device_key",
+            "dataType": "int64",
+            "description": "Joins to dim_device.",
+            "isHidden": true
+          },
+          {
+            "name": "geography_key",
+            "sourceColumn": "geography_key",
+            "dataType": "int64",
+            "description": "Joins to dim_geography.",
+            "isHidden": true
+          },
+          {
+            "name": "page_key",
+            "sourceColumn": "page_key",
+            "dataType": "int64",
+            "description": "Joins to dim_page.",
+            "isHidden": true
+          },
+          {
+            "name": "action_type",
+            "sourceColumn": "action_type",
+            "dataType": "int64",
+            "description": "Joins to dim_ecommerce_action."
+          },
+          {
+            "name": "page_views",
+            "sourceColumn": "page_views",
+            "dataType": "int64",
+            "description": "1 for a page view, otherwise 0.",
+            "isHidden": true
+          },
+          {
+            "name": "events",
+            "sourceColumn": "events",
+            "dataType": "int64",
+            "description": "1 for an event, otherwise 0.",
+            "isHidden": true
+          }
+        ],
+        "description": "One row per hit.",
+        "partitions": [
+          {
+            "name": "fct_hits",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"fct_hits\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "OssieAIContext",
+            "value": "{\"instructions\": \"For page views and events of single pages.\"}"
+          }
+        ]
+      },
+      {
+        "name": "fct_product_events",
+        "columns": [
+          {
+            "name": "session_key",
+            "sourceColumn": "session_key",
+            "dataType": "string",
+            "description": "Session the product belongs to.",
+            "isHidden": true
+          },
+          {
+            "name": "hit_number",
+            "sourceColumn": "hit_number",
+            "dataType": "int64",
+            "description": "Hit the product belongs to.",
+            "isHidden": true
+          },
+          {
+            "name": "product_position",
+            "sourceColumn": "product_position",
+            "dataType": "int64",
+            "description": "Position in the hit's product list. Starts at 1.",
+            "isHidden": true
+          },
+          {
+            "name": "session_date",
+            "sourceColumn": "session_date",
+            "dataType": "dateTime",
+            "description": "Reporting date in Pacific time. Joins to dim_date.",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "visitor_key",
+            "sourceColumn": "visitor_key",
+            "dataType": "int64",
+            "description": "Joins to dim_visitor.",
+            "isHidden": true
+          },
+          {
+            "name": "channel_key",
+            "sourceColumn": "channel_key",
+            "dataType": "int64",
+            "description": "Joins to dim_channel.",
+            "isHidden": true
+          },
+          {
+            "name": "device_key",
+            "sourceColumn": "device_key",
+            "dataType": "int64",
+            "description": "Joins to dim_device.",
+            "isHidden": true
+          },
+          {
+            "name": "geography_key",
+            "sourceColumn": "geography_key",
+            "dataType": "int64",
+            "description": "Joins to dim_geography.",
+            "isHidden": true
+          },
+          {
+            "name": "page_key",
+            "sourceColumn": "page_key",
+            "dataType": "int64",
+            "description": "Joins to dim_page.",
+            "isHidden": true
+          },
+          {
+            "name": "action_type",
+            "sourceColumn": "action_type",
+            "dataType": "int64",
+            "description": "Joins to dim_ecommerce_action."
+          },
+          {
+            "name": "product_key",
+            "sourceColumn": "product_key",
+            "dataType": "int64",
+            "description": "Joins to dim_product.",
+            "isHidden": true
+          },
+          {
+            "name": "is_impression",
+            "sourceColumn": "is_impression",
+            "dataType": "boolean",
+            "description": "True when the product was only shown in a list."
+          },
+          {
+            "name": "product_views",
+            "sourceColumn": "product_views",
+            "dataType": "int64",
+            "description": "1 for a detail view, otherwise 0. Google records some views twice.",
+            "isHidden": true
+          },
+          {
+            "name": "add_to_carts",
+            "sourceColumn": "add_to_carts",
+            "dataType": "int64",
+            "description": "1 when added to the cart, otherwise 0.",
+            "isHidden": true
+          },
+          {
+            "name": "purchases",
+            "sourceColumn": "purchases",
+            "dataType": "int64",
+            "description": "1 for a product line in an order, otherwise 0. Orders are counted in fct_transactions.",
+            "isHidden": true
+          },
+          {
+            "name": "quantity",
+            "sourceColumn": "quantity",
+            "dataType": "int64",
+            "description": "Units sold. 0 on rows that are not sales.",
+            "isHidden": true
+          },
+          {
+            "name": "product_revenue",
+            "sourceColumn": "product_revenue",
+            "dataType": "decimal",
+            "description": "Goods only, without tax and shipping. NULL on rows that are not sales.",
+            "isHidden": true
+          }
+        ],
+        "description": "One row per product per hit. Products only shown in a list count as 0 in every measure.",
+        "partitions": [
+          {
+            "name": "fct_product_events",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"fct_product_events\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "OssieAIContext",
+            "value": "{\"instructions\": \"5 million rows, and 93% are products only shown in a list. Main table for product views, units and product revenue, also by channel, device or country.\"}"
+          }
+        ],
+        "measures": [
+          {
+            "name": "total_product_views",
+            "expression": "SUM(fct_product_events[product_views])",
+            "description": "Number of product page views. Google records some views twice.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"product views\", \"views of a product\"]}"
+              }
+            ],
+            "formatString": "#,0"
+          },
+          {
+            "name": "total_add_to_carts",
+            "expression": "SUM(fct_product_events[add_to_carts])",
+            "description": "Number of times a product was added to the cart.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"added to cart\"]}"
+              }
+            ],
+            "formatString": "#,0"
+          },
+          {
+            "name": "total_units_sold",
+            "expression": "SUM(fct_product_events[quantity])",
+            "description": "Number of items sold.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"For products that are viewed but not bought, look for total_product_views above 0 and total_units_sold of 0, by product_name. Never call these 7 unsold, they were sold under a similar name: Google Men's Weatherblock Shell Jacket Black; Google Women's Weatherblock Shell Jacket Black; Google Women's Performance Full Zip Jacket Black; Google Men's Softshell Jacket Black/Grey; Google Collapsible Duffel; Google Stretch Fit Hat; Yoga Mat.\", \"synonyms\": [\"units\", \"items sold\", \"quantity sold\"]}"
+              }
+            ],
+            "formatString": "#,0"
+          },
+          {
+            "name": "total_product_revenue",
+            "expression": "SUM(fct_product_events[product_revenue])",
+            "description": "Money by product in dollars. Goods only.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Use it only by product or category. It adds up to about 0.1% more than total_revenue, because Google repeats a small amount on some orders.\", \"synonyms\": [\"product sales\", \"revenue by product\"]}"
+              }
+            ],
+            "formatString": "$#,0.00"
+          }
+        ]
+      },
+      {
+        "name": "fct_transactions",
+        "columns": [
+          {
+            "name": "session_key",
+            "sourceColumn": "session_key",
+            "dataType": "string",
+            "description": "Session the order belongs to.",
+            "isHidden": true
+          },
+          {
+            "name": "hit_number",
+            "sourceColumn": "hit_number",
+            "dataType": "int64",
+            "description": "Hit that recorded the order.",
+            "isHidden": true
+          },
+          {
+            "name": "session_date",
+            "sourceColumn": "session_date",
+            "dataType": "dateTime",
+            "description": "Reporting date in Pacific time. Joins to dim_date.",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "visitor_key",
+            "sourceColumn": "visitor_key",
+            "dataType": "int64",
+            "description": "Joins to dim_visitor.",
+            "isHidden": true
+          },
+          {
+            "name": "channel_key",
+            "sourceColumn": "channel_key",
+            "dataType": "int64",
+            "description": "Joins to dim_channel.",
+            "isHidden": true
+          },
+          {
+            "name": "device_key",
+            "sourceColumn": "device_key",
+            "dataType": "int64",
+            "description": "Joins to dim_device.",
+            "isHidden": true
+          },
+          {
+            "name": "geography_key",
+            "sourceColumn": "geography_key",
+            "dataType": "int64",
+            "description": "Joins to dim_geography.",
+            "isHidden": true
+          },
+          {
+            "name": "transaction_id",
+            "sourceColumn": "transaction_id",
+            "dataType": "string",
+            "description": "Order ID. Two orders can share one, so never count it.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"order number\", \"order ID\"]}"
+              }
+            ]
+          },
+          {
+            "name": "transaction_revenue",
+            "sourceColumn": "transaction_revenue",
+            "dataType": "decimal",
+            "description": "Order amount. NULL when not recorded. For the headline revenue use fct_sessions.",
+            "isHidden": true
+          },
+          {
+            "name": "transaction_tax",
+            "sourceColumn": "transaction_tax",
+            "dataType": "decimal",
+            "description": "Order tax."
+          },
+          {
+            "name": "transaction_shipping",
+            "sourceColumn": "transaction_shipping",
+            "dataType": "decimal",
+            "description": "Order shipping cost."
+          }
+        ],
+        "description": "One row per order.",
+        "partitions": [
+          {
+            "name": "fct_transactions",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"fct_transactions\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "OssieAIContext",
+            "value": "{\"instructions\": \"For single orders only. Orders add up to slightly more than the revenue metric. For revenue use total_revenue.\"}"
+          }
+        ]
+      },
+      {
+        "name": "agg_daily_channel",
+        "columns": [
+          {
+            "name": "session_date",
+            "sourceColumn": "session_date",
+            "dataType": "dateTime",
+            "description": "Joins to dim_date.",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "channel_key",
+            "sourceColumn": "channel_key",
+            "dataType": "int64",
+            "description": "Joins to dim_channel.",
+            "isHidden": true
+          },
+          {
+            "name": "device_key",
+            "sourceColumn": "device_key",
+            "dataType": "int64",
+            "description": "Joins to dim_device.",
+            "isHidden": true
+          },
+          {
+            "name": "sessions",
+            "sourceColumn": "sessions",
+            "dataType": "int64",
+            "description": "Number of sessions.",
+            "isHidden": true
+          },
+          {
+            "name": "bounces",
+            "sourceColumn": "bounces",
+            "dataType": "int64",
+            "description": "Number of bounced sessions.",
+            "isHidden": true
+          },
+          {
+            "name": "pageviews",
+            "sourceColumn": "pageviews",
+            "dataType": "int64",
+            "description": "Number of pages viewed.",
+            "isHidden": true
+          },
+          {
+            "name": "transactions",
+            "sourceColumn": "transactions",
+            "dataType": "int64",
+            "description": "Number of orders.",
+            "isHidden": true
+          },
+          {
+            "name": "purchase_sessions",
+            "sourceColumn": "purchase_sessions",
+            "dataType": "int64",
+            "description": "Sessions with an order.",
+            "isHidden": true
+          },
+          {
+            "name": "revenue",
+            "sourceColumn": "revenue",
+            "dataType": "decimal",
+            "description": "Google's session revenue.",
+            "isHidden": true
+          }
+        ],
+        "description": "One row per day, channel and device. Holds counts and sums only, never rates or users.",
+        "partitions": [
+          {
+            "name": "agg_daily_channel",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"agg_daily_channel\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "OssieAIContext",
+            "value": "{\"instructions\": \"Same numbers as fct_sessions, already added up. Has no users: they cannot be added up.\"}"
+          }
+        ]
+      },
+      {
+        "name": "agg_funnel_daily",
+        "columns": [
+          {
+            "name": "session_date",
+            "sourceColumn": "session_date",
+            "dataType": "dateTime",
+            "description": "Joins to dim_date.",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "channel_key",
+            "sourceColumn": "channel_key",
+            "dataType": "int64",
+            "description": "Joins to dim_channel.",
+            "isHidden": true
+          },
+          {
+            "name": "device_key",
+            "sourceColumn": "device_key",
+            "dataType": "int64",
+            "description": "Joins to dim_device.",
+            "isHidden": true
+          },
+          {
+            "name": "sessions",
+            "sourceColumn": "sessions",
+            "dataType": "int64",
+            "description": "Number of sessions.",
+            "isHidden": true
+          },
+          {
+            "name": "view_sessions",
+            "sourceColumn": "view_sessions",
+            "dataType": "int64",
+            "description": "Sessions with a product view.",
+            "isHidden": true
+          },
+          {
+            "name": "cart_sessions",
+            "sourceColumn": "cart_sessions",
+            "dataType": "int64",
+            "description": "Sessions with an add to cart.",
+            "isHidden": true
+          },
+          {
+            "name": "checkout_sessions",
+            "sourceColumn": "checkout_sessions",
+            "dataType": "int64",
+            "description": "Sessions that reached checkout.",
+            "isHidden": true
+          },
+          {
+            "name": "purchase_sessions",
+            "sourceColumn": "purchase_sessions",
+            "dataType": "int64",
+            "description": "Sessions with an order.",
+            "isHidden": true
+          },
+          {
+            "name": "cart_purchase_sessions",
+            "sourceColumn": "cart_purchase_sessions",
+            "dataType": "int64",
+            "description": "Sessions with both an add to cart and an order. Used for cart abandonment.",
+            "isHidden": true
+          }
+        ],
+        "description": "One row per day, channel and device. A session counts at every step it reached.",
+        "partitions": [
+          {
+            "name": "agg_funnel_daily",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"agg_funnel_daily\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "OssieAIContext",
+            "value": "{\"instructions\": \"Same numbers as fct_sessions, already added up.\"}"
+          }
+        ]
+      },
+      {
+        "name": "agg_product_daily",
+        "columns": [
+          {
+            "name": "session_date",
+            "sourceColumn": "session_date",
+            "dataType": "dateTime",
+            "description": "Joins to dim_date.",
+            "formatString": "yyyy-mm-dd"
+          },
+          {
+            "name": "product_key",
+            "sourceColumn": "product_key",
+            "dataType": "int64",
+            "description": "Joins to dim_product.",
+            "isHidden": true
+          },
+          {
+            "name": "product_views",
+            "sourceColumn": "product_views",
+            "dataType": "int64",
+            "description": "Number of detail views.",
+            "isHidden": true
+          },
+          {
+            "name": "add_to_carts",
+            "sourceColumn": "add_to_carts",
+            "dataType": "int64",
+            "description": "Number of times added to the cart.",
+            "isHidden": true
+          },
+          {
+            "name": "purchases",
+            "sourceColumn": "purchases",
+            "dataType": "int64",
+            "description": "Number of product lines sold.",
+            "isHidden": true
+          },
+          {
+            "name": "quantity",
+            "sourceColumn": "quantity",
+            "dataType": "int64",
+            "description": "Units sold.",
+            "isHidden": true
+          },
+          {
+            "name": "product_revenue",
+            "sourceColumn": "product_revenue",
+            "dataType": "decimal",
+            "description": "Goods only. NULL when nothing was sold.",
+            "isHidden": true
+          }
+        ],
+        "description": "One row per day and product. Products only shown in a list are left out.",
+        "partitions": [
+          {
+            "name": "agg_product_daily",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = PostgreSQL.Database(\"localhost:5432\", \"analytics_serving\"),",
+                "    Data = Source{[Schema=\"gold\",Item=\"agg_product_daily\"]}[Data]",
+                "in",
+                "    Data"
+              ]
+            }
+          }
+        ],
+        "annotations": [
+          {
+            "name": "OssieAIContext",
+            "value": "{\"instructions\": \"Ready-made daily totals. It has no channel, device or country, so the product metrics read fct_product_events.\"}"
+          }
+        ]
+      },
+      {
+        "name": "month_comparison",
+        "description": "Compares any metric with the previous month.",
+        "calculationGroup": {
+          "precedence": 0,
+          "calculationItems": [
+            {
+              "name": "Selected",
+              "ordinal": 0,
+              "expression": "SELECTEDMEASURE()"
+            },
+            {
+              "name": "Previous",
+              "ordinal": 1,
+              "expression": "CALCULATE(SELECTEDMEASURE(), DATEADD(dim_date[date_key], -1, MONTH))"
+            },
+            {
+              "name": "Change",
+              "ordinal": 2,
+              "expression": "VAR this_month = SELECTEDMEASURE() VAR last_month = CALCULATE(SELECTEDMEASURE(), DATEADD(dim_date[date_key], -1, MONTH)) RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month), this_month - last_month)",
+              "formatStringDefinition": {
+                "expression": "VAR f = SELECTEDMEASUREFORMATSTRING() RETURN \"+\" & f & \";-\" & f & \";\" & f"
+              }
+            },
+            {
+              "name": "% Change",
+              "ordinal": 3,
+              "expression": "VAR this_month = SELECTEDMEASURE() VAR last_month = CALCULATE(SELECTEDMEASURE(), DATEADD(dim_date[date_key], -1, MONTH)) RETURN IF(NOT ISBLANK(this_month) && NOT ISBLANK(last_month), DIVIDE(this_month - last_month, last_month))",
+              "formatStringDefinition": {
+                "expression": "\"\u25b2 0.0%;\u25bc 0.0%;0.0%\""
+              }
+            }
+          ]
+        },
+        "columns": [
+          {
+            "name": "comparison",
+            "dataType": "string",
+            "sourceColumn": "Name",
+            "sortByColumn": "position"
+          },
+          {
+            "name": "position",
+            "dataType": "int64",
+            "sourceColumn": "Ordinal",
+            "isHidden": true
+          }
+        ],
+        "partitions": [
+          {
+            "name": "month_comparison",
+            "mode": "import",
+            "source": {
+              "type": "calculationGroup"
+            }
+          }
+        ]
+      },
+      {
+        "name": "week_comparison",
+        "description": "Compares any metric with the previous week.",
+        "calculationGroup": {
+          "precedence": 1,
+          "calculationItems": [
+            {
+              "name": "Selected week",
+              "ordinal": 0,
+              "expression": "SELECTEDMEASURE()"
+            },
+            {
+              "name": "Previous week",
+              "ordinal": 1,
+              "expression": "VAR this_week = SELECTEDMEASURE() VAR last_week = CALCULATE(SELECTEDMEASURE(), DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days = COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN IF(complete_days = 7 && complete_days_before = 7, last_week)"
+            },
+            {
+              "name": "Change",
+              "ordinal": 2,
+              "expression": "VAR this_week = SELECTEDMEASURE() VAR last_week = CALCULATE(SELECTEDMEASURE(), DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days = COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) && NOT ISBLANK(last_week), this_week - last_week)",
+              "formatStringDefinition": {
+                "expression": "VAR f = SELECTEDMEASUREFORMATSTRING() RETURN \"+\" & f & \";-\" & f & \";\" & f"
+              }
+            },
+            {
+              "name": "% Change",
+              "ordinal": 3,
+              "expression": "VAR this_week = SELECTEDMEASURE() VAR last_week = CALCULATE(SELECTEDMEASURE(), DATEADD(dim_date[date_key], -7, DAY)) VAR complete_days = COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])) VAR complete_days_before = CALCULATE(COUNTROWS(FILTER(dim_date, dim_date[is_complete_week])), DATEADD(dim_date[date_key], -7, DAY)) RETURN IF(complete_days = 7 && complete_days_before = 7 && NOT ISBLANK(this_week) && NOT ISBLANK(last_week), DIVIDE(this_week - last_week, last_week))",
+              "formatStringDefinition": {
+                "expression": "\"\u25b2 0.0%;\u25bc 0.0%;0.0%\""
+              }
+            }
+          ]
+        },
+        "columns": [
+          {
+            "name": "comparison",
+            "dataType": "string",
+            "sourceColumn": "Name",
+            "sortByColumn": "position"
+          },
+          {
+            "name": "position",
+            "dataType": "int64",
+            "sourceColumn": "Ordinal",
+            "isHidden": true
+          }
+        ],
+        "partitions": [
+          {
+            "name": "week_comparison",
+            "mode": "import",
+            "source": {
+              "type": "calculationGroup"
+            }
+          }
+        ]
+      }
+    ],
+    "description": "Web traffic and sales of the Google Merchandise Store, November 2016 to February 2017.",
+    "relationships": [
+      {
+        "name": "fct_sessions_to_dim_date",
+        "fromTable": "fct_sessions",
+        "fromColumn": "session_date",
+        "toTable": "dim_date",
+        "toColumn": "date_key"
+      },
+      {
+        "name": "fct_sessions_to_dim_visitor",
+        "fromTable": "fct_sessions",
+        "fromColumn": "visitor_key",
+        "toTable": "dim_visitor",
+        "toColumn": "visitor_key"
+      },
+      {
+        "name": "fct_sessions_to_dim_channel",
+        "fromTable": "fct_sessions",
+        "fromColumn": "channel_key",
+        "toTable": "dim_channel",
+        "toColumn": "channel_key"
+      },
+      {
+        "name": "fct_sessions_to_dim_device",
+        "fromTable": "fct_sessions",
+        "fromColumn": "device_key",
+        "toTable": "dim_device",
+        "toColumn": "device_key"
+      },
+      {
+        "name": "fct_sessions_to_dim_geography",
+        "fromTable": "fct_sessions",
+        "fromColumn": "geography_key",
+        "toTable": "dim_geography",
+        "toColumn": "geography_key"
+      },
+      {
+        "name": "fct_sessions_to_dim_page",
+        "fromTable": "fct_sessions",
+        "fromColumn": "landing_page_key",
+        "toTable": "dim_page",
+        "toColumn": "page_key"
+      },
+      {
+        "name": "fct_hits_to_dim_date",
+        "fromTable": "fct_hits",
+        "fromColumn": "session_date",
+        "toTable": "dim_date",
+        "toColumn": "date_key"
+      },
+      {
+        "name": "fct_hits_to_dim_visitor",
+        "fromTable": "fct_hits",
+        "fromColumn": "visitor_key",
+        "toTable": "dim_visitor",
+        "toColumn": "visitor_key"
+      },
+      {
+        "name": "fct_hits_to_dim_channel",
+        "fromTable": "fct_hits",
+        "fromColumn": "channel_key",
+        "toTable": "dim_channel",
+        "toColumn": "channel_key"
+      },
+      {
+        "name": "fct_hits_to_dim_device",
+        "fromTable": "fct_hits",
+        "fromColumn": "device_key",
+        "toTable": "dim_device",
+        "toColumn": "device_key"
+      },
+      {
+        "name": "fct_hits_to_dim_geography",
+        "fromTable": "fct_hits",
+        "fromColumn": "geography_key",
+        "toTable": "dim_geography",
+        "toColumn": "geography_key"
+      },
+      {
+        "name": "fct_hits_to_dim_page",
+        "fromTable": "fct_hits",
+        "fromColumn": "page_key",
+        "toTable": "dim_page",
+        "toColumn": "page_key"
+      },
+      {
+        "name": "fct_hits_to_dim_ecommerce_action",
+        "fromTable": "fct_hits",
+        "fromColumn": "action_type",
+        "toTable": "dim_ecommerce_action",
+        "toColumn": "action_type"
+      },
+      {
+        "name": "fct_product_events_to_dim_date",
+        "fromTable": "fct_product_events",
+        "fromColumn": "session_date",
+        "toTable": "dim_date",
+        "toColumn": "date_key"
+      },
+      {
+        "name": "fct_product_events_to_dim_visitor",
+        "fromTable": "fct_product_events",
+        "fromColumn": "visitor_key",
+        "toTable": "dim_visitor",
+        "toColumn": "visitor_key"
+      },
+      {
+        "name": "fct_product_events_to_dim_channel",
+        "fromTable": "fct_product_events",
+        "fromColumn": "channel_key",
+        "toTable": "dim_channel",
+        "toColumn": "channel_key"
+      },
+      {
+        "name": "fct_product_events_to_dim_device",
+        "fromTable": "fct_product_events",
+        "fromColumn": "device_key",
+        "toTable": "dim_device",
+        "toColumn": "device_key"
+      },
+      {
+        "name": "fct_product_events_to_dim_geography",
+        "fromTable": "fct_product_events",
+        "fromColumn": "geography_key",
+        "toTable": "dim_geography",
+        "toColumn": "geography_key"
+      },
+      {
+        "name": "fct_product_events_to_dim_page",
+        "fromTable": "fct_product_events",
+        "fromColumn": "page_key",
+        "toTable": "dim_page",
+        "toColumn": "page_key"
+      },
+      {
+        "name": "fct_product_events_to_dim_ecommerce_action",
+        "fromTable": "fct_product_events",
+        "fromColumn": "action_type",
+        "toTable": "dim_ecommerce_action",
+        "toColumn": "action_type"
+      },
+      {
+        "name": "fct_product_events_to_dim_product",
+        "fromTable": "fct_product_events",
+        "fromColumn": "product_key",
+        "toTable": "dim_product",
+        "toColumn": "product_key"
+      },
+      {
+        "name": "fct_transactions_to_dim_date",
+        "fromTable": "fct_transactions",
+        "fromColumn": "session_date",
+        "toTable": "dim_date",
+        "toColumn": "date_key"
+      },
+      {
+        "name": "fct_transactions_to_dim_visitor",
+        "fromTable": "fct_transactions",
+        "fromColumn": "visitor_key",
+        "toTable": "dim_visitor",
+        "toColumn": "visitor_key"
+      },
+      {
+        "name": "fct_transactions_to_dim_channel",
+        "fromTable": "fct_transactions",
+        "fromColumn": "channel_key",
+        "toTable": "dim_channel",
+        "toColumn": "channel_key"
+      },
+      {
+        "name": "fct_transactions_to_dim_device",
+        "fromTable": "fct_transactions",
+        "fromColumn": "device_key",
+        "toTable": "dim_device",
+        "toColumn": "device_key"
+      },
+      {
+        "name": "fct_transactions_to_dim_geography",
+        "fromTable": "fct_transactions",
+        "fromColumn": "geography_key",
+        "toTable": "dim_geography",
+        "toColumn": "geography_key"
+      },
+      {
+        "name": "agg_daily_channel_to_dim_date",
+        "fromTable": "agg_daily_channel",
+        "fromColumn": "session_date",
+        "toTable": "dim_date",
+        "toColumn": "date_key"
+      },
+      {
+        "name": "agg_daily_channel_to_dim_channel",
+        "fromTable": "agg_daily_channel",
+        "fromColumn": "channel_key",
+        "toTable": "dim_channel",
+        "toColumn": "channel_key"
+      },
+      {
+        "name": "agg_daily_channel_to_dim_device",
+        "fromTable": "agg_daily_channel",
+        "fromColumn": "device_key",
+        "toTable": "dim_device",
+        "toColumn": "device_key"
+      },
+      {
+        "name": "agg_funnel_daily_to_dim_date",
+        "fromTable": "agg_funnel_daily",
+        "fromColumn": "session_date",
+        "toTable": "dim_date",
+        "toColumn": "date_key"
+      },
+      {
+        "name": "agg_funnel_daily_to_dim_channel",
+        "fromTable": "agg_funnel_daily",
+        "fromColumn": "channel_key",
+        "toTable": "dim_channel",
+        "toColumn": "channel_key"
+      },
+      {
+        "name": "agg_funnel_daily_to_dim_device",
+        "fromTable": "agg_funnel_daily",
+        "fromColumn": "device_key",
+        "toTable": "dim_device",
+        "toColumn": "device_key"
+      },
+      {
+        "name": "agg_product_daily_to_dim_date",
+        "fromTable": "agg_product_daily",
+        "fromColumn": "session_date",
+        "toTable": "dim_date",
+        "toColumn": "date_key"
+      },
+      {
+        "name": "agg_product_daily_to_dim_product",
+        "fromTable": "agg_product_daily",
+        "fromColumn": "product_key",
+        "toTable": "dim_product",
+        "toColumn": "product_key"
+      }
+    ],
+    "culture": "en-US",
+    "annotations": [
+      {
+        "name": "OssieAIContext",
+        "value": "{\"examples\": [\"Which channels bring the most revenue?\", \"Where do visitors leave between viewing a product and buying?\", \"How do device and country affect the bounce rate?\", \"Which products are viewed a lot but never bought?\", \"How did January compare with December?\", \"How did the week of 20 February compare with the week before?\"], \"instructions\": \"Use a metric whenever one fits the question. Data covers 2016-11-01 to 2017-02-28 in Pacific time; say so when a question is about other dates. Amounts are in dollars. State the dates used in every answer. Users are browsers, not people. There is no data about costs, profit or advertising spend. When weeks are compared and one is incomplete, always say which one and how many days it has (dim_date.week_note), and give no change. Known peaks, all real and kept in every number: an order of $17,859.50 on 2017-02-14 (Direct), an order of $7,003.50 on 2016-12-12 (Referral), and three days with 1.5 times the usual visits of their week or more: 2016-12-05 (4,265 visits, mostly more Social), 2016-12-19 (3,222, more Direct, Referral and Organic Search) and 2017-01-24 (3,618, mostly more Direct). When an answer about revenue, order value or visits covers or is compared with such a day, week or month, name the peak. Never remove it, and never guess why it happened.\"}"
+      }
+    ],
+    "defaultPowerBIDataSourceVersion": "powerBI_V3",
+    "discourageImplicitMeasures": true
+  }
+}

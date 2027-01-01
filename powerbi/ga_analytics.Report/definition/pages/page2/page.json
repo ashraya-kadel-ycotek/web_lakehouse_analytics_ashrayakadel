@@ -1,0 +1,130 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.1.0/schema.json",
+  "name": "page2",
+  "displayName": "Acquisition & Audience",
+  "displayOption": "FitToPage",
+  "height": 720,
+  "width": 1280,
+  "visualInteractions": [
+    {
+      "source": "slicer_month",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_month",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_month",
+      "target": "slicer_country",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_channel",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_channel",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_channel",
+      "target": "slicer_country",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_device",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_device",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_device",
+      "target": "slicer_country",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_country",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_country",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_country",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_channels",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_channels",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_channels",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_channels",
+      "target": "slicer_country",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "slicer_country",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_devices",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_devices",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_devices",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_devices",
+      "target": "slicer_country",
+      "type": "NoFilter"
+    }
+  ]
+}

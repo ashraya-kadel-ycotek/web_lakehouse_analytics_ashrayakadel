@@ -1,0 +1,215 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.1.0/schema.json",
+  "name": "page1",
+  "displayName": "Executive Overview",
+  "displayOption": "FitToPage",
+  "height": 720,
+  "width": 1280,
+  "visualInteractions": [
+    {
+      "source": "comparison_table",
+      "target": "card_average_order_value",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "card_bounce_rate",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "card_conversion_rate",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "card_sessions",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "card_total_revenue",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "card_users",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "trend_revenue",
+      "type": "NoFilter"
+    },
+    {
+      "source": "comparison_table",
+      "target": "trend_sessions",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_channel",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_channel",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_device",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_device",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_month",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_month",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_month",
+      "target": "trend_revenue",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_month",
+      "target": "trend_sessions",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_revenue",
+      "target": "card_average_order_value",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_revenue",
+      "target": "card_bounce_rate",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_revenue",
+      "target": "card_conversion_rate",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_revenue",
+      "target": "card_sessions",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_revenue",
+      "target": "card_total_revenue",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_revenue",
+      "target": "card_users",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_revenue",
+      "target": "comparison_table",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_revenue",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_revenue",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_revenue",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_revenue",
+      "target": "trend_sessions",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_sessions",
+      "target": "card_average_order_value",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_sessions",
+      "target": "card_bounce_rate",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_sessions",
+      "target": "card_conversion_rate",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_sessions",
+      "target": "card_sessions",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_sessions",
+      "target": "card_total_revenue",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_sessions",
+      "target": "card_users",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_sessions",
+      "target": "comparison_table",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_sessions",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_sessions",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_sessions",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "trend_sessions",
+      "target": "trend_revenue",
+      "type": "NoFilter"
+    }
+  ]
+}
