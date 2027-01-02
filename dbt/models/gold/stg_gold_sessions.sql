@@ -22,6 +22,7 @@ with cleaned as (
         transactions,
         total_transaction_revenue,
         is_true_direct,
+        came_from_google_site,
         {% for column in text_columns %}
         {{ unknown(column) }} as {{ column }}{{ ',' if not loop.last }}
         {% endfor %}

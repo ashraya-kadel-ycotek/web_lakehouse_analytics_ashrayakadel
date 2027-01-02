@@ -13,6 +13,13 @@ with products as (
     from {{ ref('slv_hit_products') }}
 ),
 
+products_sold as (
+    select products.product_sku, products.product_quantity
+    from {{ ref('slv_hit_products') }} as products
+    join {{ ref('slv_hits') }} as hits using (session_key, hit_number)
+    where hits.ecommerce_action_type = 6 and products.product_revenue is not null
+),
+
 latest as (
     select product_sku, product_name, product_brand
     from products
@@ -92,6 +99,15 @@ full_categories as (
     ) = 1
 ),
 
+-- Every sale of a name, on all loaded dates. So a product that did not sell in one
+-- month can be told from a product that never sold.
+sales as (
+    select latest.product_name, sum(products.product_quantity)::bigint as units
+    from products_sold as products
+    join latest using (product_sku)
+    group by 1
+),
+
 products_with_category as (
     select
         {{ surrogate_key(['latest.product_sku']) }} as product_key,
@@ -104,12 +120,14 @@ products_with_category as (
             brands.product_category,
             'Unknown'
         ) as product_category,
-        latest.product_brand
+        latest.product_brand,
+        coalesce(sales.units, 0) as lifetime_units_sold
     from latest
     left join opened using (product_name)
     left join sold on latest.product_name = sold.product_name
     left join brands on latest.product_name = brands.product_name
     left join full_categories on sold.product_category = full_categories.label
+    left join sales on latest.product_name = sales.product_name
 )
 
 select

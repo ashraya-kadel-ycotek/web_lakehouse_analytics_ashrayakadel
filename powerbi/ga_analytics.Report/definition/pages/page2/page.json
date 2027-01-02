@@ -125,6 +125,61 @@
       "source": "table_devices",
       "target": "slicer_country",
       "type": "NoFilter"
+    },
+    {
+      "source": "slicer_month",
+      "target": "slicer_visitor_group",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_channel",
+      "target": "slicer_visitor_group",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_device",
+      "target": "slicer_visitor_group",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_country",
+      "target": "slicer_visitor_group",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_channels",
+      "target": "slicer_visitor_group",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_countries",
+      "target": "slicer_visitor_group",
+      "type": "NoFilter"
+    },
+    {
+      "source": "table_devices",
+      "target": "slicer_visitor_group",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_visitor_group",
+      "target": "slicer_month",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_visitor_group",
+      "target": "slicer_channel",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_visitor_group",
+      "target": "slicer_device",
+      "type": "NoFilter"
+    },
+    {
+      "source": "slicer_visitor_group",
+      "target": "slicer_country",
+      "type": "NoFilter"
     }
   ]
 }

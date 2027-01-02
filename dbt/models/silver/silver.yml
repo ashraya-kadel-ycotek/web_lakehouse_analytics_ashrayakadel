@@ -21,7 +21,7 @@ models:
           arguments:
             columns: [session_key, full_visitor_id, visit_id, session_date, visit_number,
               visit_start_at, channel_grouping, traffic_source, traffic_medium, campaign,
-              is_true_direct, device_category, browser, operating_system, is_mobile,
+              is_true_direct, came_from_google_site, device_category, browser, operating_system, is_mobile,
               continent, sub_continent, country, region, metro, city, visits, hits,
               is_bounce, _batch_id, _bronze_ingested_at]
     columns:
@@ -39,6 +39,7 @@ models:
       - {name: ad_content, description: Ad text label. Usually missing.}
       - {name: referral_path, description: Path of the referring page.}
       - {name: is_true_direct, description: True when Google marked the visit as direct.}
+      - {name: came_from_google_site, description: True when a page before the visit was on mall.googleplex.com.}
       - name: device_category
         description: desktop, mobile or tablet.
         data_tests:

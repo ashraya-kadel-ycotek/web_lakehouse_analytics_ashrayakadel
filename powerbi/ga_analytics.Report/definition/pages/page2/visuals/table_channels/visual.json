@@ -5,8 +5,8 @@
     "x": 16.159600997506235,
     "y": 184.03990024937656,
     "z": 10000,
-    "height": 519.80049875311715,
-    "width": 638.30423940149626,
+    "height": 519.8004987531172,
+    "width": 638.3042394014963,
     "tabOrder": 10000
   },
   "visual": {
@@ -157,6 +157,21 @@
               "queryRef": "fct_sessions.bounce_rate",
               "nativeQueryRef": "Bounce rate",
               "displayName": "Bounce rate"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "fct_sessions"
+                    }
+                  },
+                  "Property": "shop_bounce_rate"
+                }
+              },
+              "queryRef": "fct_sessions.shop_bounce_rate",
+              "nativeQueryRef": "Bounce in shop",
+              "displayName": "Bounce in shop"
             }
           ]
         }
@@ -525,6 +540,145 @@
             ],
             "metadata": "fct_sessions.conversion_rate"
           }
+        },
+        {
+          "properties": {
+            "backColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Conditional": {
+                      "Cases": [
+                        {
+                          "Condition": {
+                            "Comparison": {
+                              "ComparisonKind": 3,
+                              "Left": {
+                                "Measure": {
+                                  "Expression": {
+                                    "SourceRef": {
+                                      "Entity": "fct_sessions"
+                                    }
+                                  },
+                                  "Property": "shop_bounce_rate"
+                                }
+                              },
+                              "Right": {
+                                "Literal": {
+                                  "Value": "0.4D"
+                                }
+                              }
+                            }
+                          },
+                          "Value": {
+                            "Literal": {
+                              "Value": "'#FBEAEA'"
+                            }
+                          }
+                        },
+                        {
+                          "Condition": {
+                            "Comparison": {
+                              "ComparisonKind": 3,
+                              "Left": {
+                                "Measure": {
+                                  "Expression": {
+                                    "SourceRef": {
+                                      "Entity": "fct_sessions"
+                                    }
+                                  },
+                                  "Property": "shop_bounce_rate"
+                                }
+                              },
+                              "Right": {
+                                "Literal": {
+                                  "Value": "0.5D"
+                                }
+                              }
+                            }
+                          },
+                          "Value": {
+                            "Literal": {
+                              "Value": "'#F5CCCC'"
+                            }
+                          }
+                        },
+                        {
+                          "Condition": {
+                            "Comparison": {
+                              "ComparisonKind": 3,
+                              "Left": {
+                                "Measure": {
+                                  "Expression": {
+                                    "SourceRef": {
+                                      "Entity": "fct_sessions"
+                                    }
+                                  },
+                                  "Property": "shop_bounce_rate"
+                                }
+                              },
+                              "Right": {
+                                "Literal": {
+                                  "Value": "0.6D"
+                                }
+                              }
+                            }
+                          },
+                          "Value": {
+                            "Literal": {
+                              "Value": "'#ECA9A9'"
+                            }
+                          }
+                        },
+                        {
+                          "Condition": {
+                            "Comparison": {
+                              "ComparisonKind": 2,
+                              "Left": {
+                                "Measure": {
+                                  "Expression": {
+                                    "SourceRef": {
+                                      "Entity": "fct_sessions"
+                                    }
+                                  },
+                                  "Property": "shop_bounce_rate"
+                                }
+                              },
+                              "Right": {
+                                "Literal": {
+                                  "Value": "0.6D"
+                                }
+                              }
+                            }
+                          },
+                          "Value": {
+                            "Literal": {
+                              "Value": "'#E08585'"
+                            }
+                          }
+                        }
+                      ],
+                      "DefaultValue": {
+                        "Literal": {
+                          "Value": "'#FFFFFF'"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "selector": {
+            "data": [
+              {
+                "dataViewWildcard": {
+                  "matchingOption": 1
+                }
+              }
+            ],
+            "metadata": "fct_sessions.shop_bounce_rate"
+          }
         }
       ],
       "columnHeaders": [
@@ -681,7 +835,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Channels: Sessions, Orders, Revenue, Conversion, Bounce rate'"
+                  "Value": "'Channels: Sessions, Orders, Revenue, Conversion, Bounce rate, Bounce rate in the shop'"
                 }
               }
             },
@@ -728,7 +882,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Open a row with + to see source, medium and campaign.'"
+                  "Value": "'Open a row with + for details. Bounce in shop: only visits that land in the shop, not on the front page.'"
                 }
               }
             },

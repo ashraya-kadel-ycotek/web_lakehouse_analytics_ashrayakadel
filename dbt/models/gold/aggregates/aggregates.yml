@@ -54,7 +54,7 @@ models:
     columns:
       - {name: session_date, description: "Joins to dim_date."}
       - {name: product_key, description: "Joins to dim_product."}
-      - {name: product_views, description: "Number of detail views."}
+      - {name: product_views, description: "Number of quick views and opened product pages."}
       - {name: add_to_carts, description: "Number of times added to the cart."}
       - {name: purchases, description: "Number of product lines sold."}
       - {name: quantity, description: "Units sold."}
