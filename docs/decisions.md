@@ -232,6 +232,7 @@ An aggregate is a small table with the totals already added up, one row per day 
 |---|---|---|
 | Latest category per SKU | Most common category, shared by name | Sales with a category: 97% instead of 50%. Past sales that changed category when a day was added: 0.8% instead of 10% |
 | Dimensions loaded by date | Rebuilt from all loaded dates | Old names cannot return |
+| A product view is action type 2 | Action type 2, and the real product page | Google sends no view event for the real product page |
 | Airflow 3.4 | 3.3.2 | Already built and tested |
 | Columns of `dim_date` and `dim_product` | One more each: `month_label` and `category_short` | Readable names in the report: `2017-02 (February)`, and `Drinkware` instead of its full path |
 | Only the ISO week number in `dim_date` | `week_start`, `week_label`, `is_complete_week` and `week_note` added | A week over New Year stays whole, and incomplete weeks are marked and not compared |
@@ -267,6 +268,22 @@ We first planned August to November 2016, then compared both ranges in full and 
 | January 2017 | 64,694 | 713 | $106,248 |
 | February 2017 | 62,192 | 733 | $116,112 |
 | **Total** | **319,982** | **3,851** | **$522,575** |
+
+## Three fixes for misleading numbers
+
+Decided on 2 January 2027. In all three cases Google counts correctly, but one number mixes two different groups. We delete nothing: the totals of sessions, orders, revenue and bounces still equal Google's. We make the groups visible.
+
+| Topic | Decision | Why | Alternative |
+|---|---|---|---|
+| Product views | A page address ending in `.axd`, the real product page, counts as a view too | Google sends its view event only for the quick view pop-up. 14,962 visits opened only a real product page, so view to cart looked like 40.1% instead of 29.0% | Keep the number and add a warning |
+| Both kinds of views | Quick views and product page views are also two separate metrics | The address is our own rule, so the reader can see both parts | Only the total |
+| Repeated view events | 1,147 events are left out | Almost all repeat a quick view of the same product | Count them twice |
+| Product pages without a known product | 813 of 59,216 openings count for the visit, not for a product | An "Unknown" product would appear as "viewed but never bought" | A product called Unknown |
+| Visitors from `mall.googleplex.com` | Each visitor gets a group: "Google site" or "Other" | They make 28.5% of the revenue in 5.3% of the visits. Referral converts at 4.92% with them, and 0.74% without | Delete them, or give them their own channel: no longer equal to Google |
+| The group belongs to the visitor | All visits of such a browser are in the group | If only the visit is marked, Referral still shows 2.44%, because many come back another way | Mark only the visit |
+| Name of the group | "Google site" | The domain belongs to Google's headquarters, but the data does not prove that they are staff | "Employees" |
+| Bounce rate in the shop | A second metric, for visits that start in the shop (`shop.`) | 42% of the visits start on a separate front page (`www.`), which makes 52% of all bounces. In the shop the rate is 40.3%, not 48.6% | Change the bounce rate itself: no longer equal to Google |
+| Checks | They stay strict, and expect the new rows exactly | A check that is switched off finds nothing | Allow a small difference |
 
 ## Known limits of the data
 
