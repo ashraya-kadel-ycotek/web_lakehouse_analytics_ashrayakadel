@@ -74,6 +74,21 @@
               "queryRef": "fct_product_events.total_add_to_carts",
               "nativeQueryRef": "Added to cart",
               "displayName": "Added to cart"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dim_product"
+                    }
+                  },
+                  "Property": "lifetime_units_sold"
+                }
+              },
+              "queryRef": "dim_product.lifetime_units_sold",
+              "nativeQueryRef": "Sold in all 4 months",
+              "displayName": "Sold in all 4 months"
             }
           ]
         }
@@ -88,7 +103,7 @@
                     "Entity": "fct_product_events"
                   }
                 },
-                "Property": "total_product_views"
+                "Property": "total_add_to_carts"
               }
             },
             "direction": "Descending"
@@ -259,6 +274,94 @@
             }
           }
         }
+      ],
+      "columnFormatting": [
+        {
+          "properties": {
+            "dataBars": {
+              "positiveColor": {
+                "solid": {
+                  "color": {
+                    "expr": {
+                      "Literal": {
+                        "Value": "'#A9D5D8'"
+                      }
+                    }
+                  }
+                }
+              },
+              "negativeColor": {
+                "solid": {
+                  "color": {
+                    "expr": {
+                      "Literal": {
+                        "Value": "'#A9D5D8'"
+                      }
+                    }
+                  }
+                }
+              },
+              "axisColor": {
+                "solid": {
+                  "color": {
+                    "expr": {
+                      "Literal": {
+                        "Value": "'#FFFFFF'"
+                      }
+                    }
+                  }
+                }
+              },
+              "reverseDirection": {
+                "expr": {
+                  "Literal": {
+                    "Value": "false"
+                  }
+                }
+              },
+              "hideText": {
+                "expr": {
+                  "Literal": {
+                    "Value": "false"
+                  }
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "fct_product_events.total_add_to_carts"
+          }
+        }
+      ],
+      "columnWidth": [
+        {
+          "properties": {
+            "value": {
+              "expr": {
+                "Literal": {
+                  "Value": "184.17934291115952D"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "dim_product.product_name"
+          }
+        },
+        {
+          "properties": {
+            "value": {
+              "expr": {
+                "Literal": {
+                  "Value": "136.49042844050254D"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "dim_product.category_short"
+          }
+        }
       ]
     },
     "visualContainerObjects": {
@@ -268,7 +371,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Products that were viewed but never bought in the four months'"
+                  "Value": "'Products that were viewed at least 50 times but not bought in the selected month, channel and device, with the units sold in all four months'"
                 }
               }
             },
@@ -295,7 +398,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Viewed but never bought'"
+                  "Value": "'Viewed but not bought, in your selection'"
                 }
               }
             }
@@ -315,7 +418,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Nov 16 - Feb 17, all channels. Click a category on the left to filter. 7 products sold under a new name are not listed.'"
+                  "Value": "'50 views or more. Empty: too few views to judge. 0 in the last column: never bought. 10 renamed products are left out.'"
                 }
               }
             },
@@ -420,7 +523,7 @@
             {
               "Condition": {
                 "Comparison": {
-                  "ComparisonKind": 1,
+                  "ComparisonKind": 2,
                   "Left": {
                     "Measure": {
                       "Expression": {
@@ -433,7 +536,7 @@
                   },
                   "Right": {
                     "Literal": {
-                      "Value": "0L"
+                      "Value": "50L"
                     }
                   }
                 }
@@ -529,6 +632,27 @@
                           {
                             "Literal": {
                               "Value": "'Yoga Mat'"
+                            }
+                          }
+                        ],
+                        [
+                          {
+                            "Literal": {
+                              "Value": "'Google Women''s 3/4 Sleeve Baseball Raglan Heather/Black'"
+                            }
+                          }
+                        ],
+                        [
+                          {
+                            "Literal": {
+                              "Value": "'Google Leather Journal'"
+                            }
+                          }
+                        ],
+                        [
+                          {
+                            "Literal": {
+                              "Value": "'Android Stretch Fit Hat'"
                             }
                           }
                         ]

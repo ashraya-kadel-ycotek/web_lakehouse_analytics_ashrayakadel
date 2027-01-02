@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "incomplete_week",
   "position": {
-    "x": 24.239401496259351,
-    "y": 350.12468827930172,
+    "x": 24.54000798828385,
+    "y": 363.192118226601,
     "z": 10000,
-    "height": 65.536159600997507,
-    "width": 579.05236907730671,
+    "height": 50.307016375981895,
+    "width": 579.14418852349888,
     "tabOrder": 10000
   },
   "visual": {

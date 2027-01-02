@@ -44,7 +44,7 @@
               },
               "queryRef": "dim_device.browser",
               "nativeQueryRef": "Browser",
-              "active": false,
+              "active": true,
               "displayName": "Browser"
             }
           ]
@@ -150,7 +150,20 @@
             "isPinned": true
           }
         ],
-        "root": {}
+        "root": {
+          "children": [
+            {
+              "identityValues": [
+                {
+                  "Literal": {
+                    "Value": "'desktop'"
+                  }
+                }
+              ],
+              "isToggled": true
+            }
+          ]
+        }
       }
     ],
     "objects": {

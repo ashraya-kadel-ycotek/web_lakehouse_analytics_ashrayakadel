@@ -120,8 +120,10 @@ Four pages: Executive Overview, Acquisition & Audience, Conversion & Product Per
 | The 10 biggest categories, with short names. They open to show their products | February has 38 categories with sales, and the question is which products sell | All categories, or a second chart |
 | The funnel by channel and device shows rates, not buyers | Buyers by channel are already on the page before | Repeat the counts |
 | Product metrics read the detailed product table | The daily product table has no channel or device, so those filters would not work | Add both to the daily table |
-| "Viewed but never bought" always covers all four months | 35 of the 55 products on the February list were bought in another month | Follow the month filter |
-| 7 renamed products are left out of that table, with a note | They were sold under another name, so "never bought" would be wrong | Mark them |
+| "Viewed but not bought" follows the month, channel and device filters, and shows the units sold in all four months | A reader expects every visual to follow the filters. The extra column tells a quiet month from a product that never sold: of 14 products in February, 10 were sold in another month | Always four months: the filters seem broken. Or only the filters: both kinds look equally bad |
+| That table needs 50 views or more, and lists the products most often added to the cart first | With 2 or 3 views, "nobody bought it" means nothing. The first rows are products that people wanted | Every product: 80 rows in February, mostly noise |
+| 10 renamed products are left out of that table, with a note | They were sold under another name, so "not bought" would be wrong | Mark them |
+| Page 2 has a filter for the visitor group, and a column for the bounce rate in the shop | The two corrections are visible where channels are compared | Only in the notes |
 | One reset button per page, made with a bookmark | It returns to February and also clears clicked bars | The built-in "Clear all slicers" button: reported as unreliable for single-choice filters |
 | Arrow buttons between the pages | A clear order in a presentation | Page tabs |
 | Green means better, red means worse. For the bounce rate, a rise is red | A higher bounce rate is bad: more visits leave at once | Green for every rise |
@@ -235,6 +237,7 @@ An aggregate is a small table with the totals already added up, one row per day 
 | A product view is action type 2 | Action type 2, and the real product page | Google sends no view event for the real product page |
 | Airflow 3.4 | 3.3.2 | Already built and tested |
 | Columns of `slv_sessions`, `dim_visitor` and `dim_page` | One more each: `came_from_google_site`, `visitor_group` and `product_sku` | Needed for the groups of visitors and the views of product pages |
+| Columns of `dim_product` | One more: `lifetime_units_sold` | Tells a product that never sold from one that did not sell in the chosen month |
 | Columns of `dim_date` and `dim_product` | One more each: `month_label` and `category_short` | Readable names in the report: `2017-02 (February)`, and `Drinkware` instead of its full path |
 | Only the ISO week number in `dim_date` | `week_start`, `week_label`, `is_complete_week` and `week_note` added | A week over New Year stays whole, and incomplete weeks are marked and not compared |
 

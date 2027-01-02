@@ -87,11 +87,6 @@
       "type": "NoFilter"
     },
     {
-      "source": "slicer_channel",
-      "target": "table_never_bought",
-      "type": "NoFilter"
-    },
-    {
       "source": "slicer_device",
       "target": "slicer_channel",
       "type": "NoFilter"
@@ -102,11 +97,6 @@
       "type": "NoFilter"
     },
     {
-      "source": "slicer_device",
-      "target": "table_never_bought",
-      "type": "NoFilter"
-    },
-    {
       "source": "slicer_month",
       "target": "slicer_channel",
       "type": "NoFilter"
@@ -114,11 +104,6 @@
     {
       "source": "slicer_month",
       "target": "slicer_device",
-      "type": "NoFilter"
-    },
-    {
-      "source": "slicer_month",
-      "target": "table_never_bought",
       "type": "NoFilter"
     },
     {

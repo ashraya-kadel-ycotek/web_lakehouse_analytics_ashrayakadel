@@ -8,7 +8,8 @@
       "slicer_channel",
       "slicer_country",
       "slicer_device",
-      "slicer_month"
+      "slicer_month",
+      "slicer_visitor_group"
     ],
     "suppressDisplay": true
   },
@@ -299,6 +300,47 @@
                     }
                   ]
                 }
+              }
+            }
+          },
+          "slicer_visitor_group": {
+            "singleVisual": {
+              "visualType": "slicer",
+              "objects": {
+                "merge": {
+                  "data": [
+                    {
+                      "properties": {
+                        "mode": {
+                          "expr": {
+                            "Literal": {
+                              "Value": "'Dropdown'"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "selection": [
+                    {
+                      "properties": {
+                        "strictSingleSelect": {
+                          "expr": {
+                            "Literal": {
+                              "Value": "false"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "remove": [
+                  {
+                    "object": "general",
+                    "property": "filter"
+                  }
+                ]
               }
             }
           }
