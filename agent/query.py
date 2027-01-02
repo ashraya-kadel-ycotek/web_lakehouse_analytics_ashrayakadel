@@ -180,7 +180,7 @@ def find_dates(period: str, start: date | None, end: date | None) -> tuple[date,
 
 def find_previous(kind: str, start: date, end: date, asked_end: date) -> tuple[date, date] | str:
     """Return the dates to compare with, or the reason why no comparison is possible."""
-    first, _ = loaded_dates()
+    first, newest = loaded_dates()
     if kind == "previous_month":
         if start.day != 1 or (end + timedelta(1)).day != 1 or start.month != end.month:
             raise Refused(
@@ -194,7 +194,7 @@ def find_previous(kind: str, start: date, end: date, asked_end: date) -> tuple[d
     week = run(
         "select week_start, is_complete_week, week_note from dim_date where date_key = ?", [end]
     )[1][0]
-    if asked_end - week[0] != timedelta(6) or start != max(week[0], first):
+    if asked_end not in (week[0] + timedelta(6), newest) or start != max(week[0], first):
         raise Refused("previous_week needs one week, from Monday to Sunday.")
     before = week[0] - timedelta(7)
     complete = run(
@@ -385,6 +385,28 @@ def referral_without_google(metrics, fact, groups, filters, start, end, show) ->
     return [
         "All rows include everybody. Many Referral visitors come from a Google site."
         f" Only the other Referral visitors have: {numbers}."
+    ]
+
+
+def incomplete_week(start: date, end: date) -> list[str]:
+    """Warn when the dates are all that we have of one incomplete week."""
+    first, last = loaded_dates()
+    monday, complete, note = run(
+        "select week_start, is_complete_week, week_note from dim_date where date_key = ?", [end]
+    )[1][0]
+    whole = (max(monday, first), min(monday + timedelta(6), last))
+    return (
+        [f"{note} Call nothing a rise or a fall."] if not complete and (start, end) == whole else []
+    )
+
+
+def peak_days(periods: list[tuple[date, date] | None]) -> list[str]:
+    """Name the days with very many visits, only when they are in one of the periods."""
+    days = map(date.fromisoformat, re.findall(r"\d{4}-\d\d-\d\d", notes_of("sessions")))
+    return [
+        f"{day} had 1.5 times the usual visits of its week, or more."
+        for day in days
+        if any(period and period[0] <= day <= period[1] for period in periods)
     ]
 
 

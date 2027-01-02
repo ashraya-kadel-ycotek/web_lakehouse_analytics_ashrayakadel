@@ -140,7 +140,7 @@ class Analyst:
         self.server = tool_server()
         model = model or build_model()
         model_settings = {
-            "temperature": 0.2,
+            "temperature": 0,  # The same question should give the same answer.
             # On the free plan, the backup model refuses requests with a much higher limit.
             "max_tokens": 1500,
             "extra_body": {"reasoning_effort": "low"},

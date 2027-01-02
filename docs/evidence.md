@@ -112,7 +112,7 @@ The AI analyst has its own user for the DuckLake catalog and its own user for th
 
 ## 7. The tools of the AI give the right numbers, without an AI
 
-Recorded on 2 January 2027. `tests/test_agent_tools.py`: 117 of 117 passed.
+Recorded on 2 January 2027. `tests/test_agent_tools.py`: 122 of 122 passed.
 
 | Tested | Result |
 |---|---|
