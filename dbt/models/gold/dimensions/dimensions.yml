@@ -125,7 +125,7 @@ models:
       - required_columns:
           arguments:
             columns: [product_key, product_sku, product_name, product_category,
-              product_brand, category_short]
+              product_brand, category_short, lifetime_units_sold]
     columns:
       - {name: product_key, description: "Integer made from the MD5 hash of the SKU. Primary key."}
       - {name: product_sku, description: "Product code."}
@@ -133,6 +133,7 @@ models:
       - {name: product_category, description: "Category the product name was most often clicked, viewed or added to cart from. If there is none, the category on the sale. A brand page is used only when nothing else is known. Otherwise Unknown."}
       - {name: product_brand, description: "Latest brand. Unknown for almost all products, so do not report by brand."}
       - {name: category_short, description: "Last part of product_category, for charts: Home/Apparel/ is Apparel."}
+      - {name: lifetime_units_sold, description: "Units sold under this product name on all loaded dates. 0 when it never sold."}
 
   - name: dim_ecommerce_action
     description: "Google's fixed list of ecommerce actions."

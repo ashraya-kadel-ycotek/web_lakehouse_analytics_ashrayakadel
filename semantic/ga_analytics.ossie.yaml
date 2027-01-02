@@ -352,6 +352,13 @@ datasets:
         ai_context:
           instructions: "Two categories can share a short name. Use product_category to tell them apart."
           synonyms: [short category, category name]
+      - name: lifetime_units_sold
+        description: "Units sold under this product name on all loaded dates. 0 when it never sold."
+        datatype: Integer
+        expression: {sql: lifetime_units_sold}
+        ai_context:
+          instructions: "No filter on dates, channels or devices changes it. Never add it up: every SKU of a name has the same number. For units in a period use total_units_sold."
+          synonyms: [sold in all four months, ever sold]
 
   - name: dim_ecommerce_action
     description: "Google's fixed list of ecommerce actions."
@@ -1300,7 +1307,7 @@ metrics:
           expression: >-
             SUM(fct_product_events[quantity])
     ai_context:
-      instructions: "For products that are viewed but not bought, look for total_product_views above 0 and total_units_sold of 0, by product_name. Never call these 10 unsold, they were sold under a similar name: Google Men's Weatherblock Shell Jacket Black; Google Women's Weatherblock Shell Jacket Black; Google Women's Performance Full Zip Jacket Black; Google Men's Softshell Jacket Black/Grey; Google Collapsible Duffel; Google Stretch Fit Hat; Yoga Mat; Google Women's 3/4 Sleeve Baseball Raglan Heather/Black; Google Leather Journal; Android Stretch Fit Hat."
+      instructions: "For products that are viewed but not bought, look for total_product_views of 50 or more and total_units_sold of 0, by product_name. With fewer views, say that there are too few to judge. Also give dim_product.lifetime_units_sold: above 0 means that it sold in another period or channel, only 0 means never bought. Never call these 10 unsold, they were sold under a similar name: Google Men's Weatherblock Shell Jacket Black; Google Women's Weatherblock Shell Jacket Black; Google Women's Performance Full Zip Jacket Black; Google Men's Softshell Jacket Black/Grey; Google Collapsible Duffel; Google Stretch Fit Hat; Yoga Mat; Google Women's 3/4 Sleeve Baseball Raglan Heather/Black; Google Leather Journal; Android Stretch Fit Hat."
       synonyms: [units, items sold, quantity sold]
   - name: total_product_revenue
     description: "Money by product in dollars. Goods only."
