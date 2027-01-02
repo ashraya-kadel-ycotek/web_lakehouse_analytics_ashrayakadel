@@ -1,0 +1,6 @@
+# The app of the AI analyst. DuckDB is the same version as in dbt/requirements.txt.
+duckdb==1.5.2
+fastapi==0.170.9
+pydantic-ai-slim[groq,mcp]==2.85.0
+pyyaml==6.0.5
+uvicorn==0.58.0

@@ -175,6 +175,77 @@ It starts by itself when the Gold audit passes.
 
 Maintenance does not need the Ossie file: it changes files, not tables, columns or values. It already fails if any value changes.
 
+## AI analyst
+
+Planned on 1 January 2027, now being built. It answers questions in a chat, with the same numbers as Power BI.
+
+| Decision | Why | Second option, and why not |
+|---|---|---|
+| An open-source model on Groq, with the Pydantic AI library | Fast, no graphics card needed, and the model is only a name in the settings | Claude: strong with tools, but not open source and it costs more |
+| Main model `gpt-oss-120b`, backup `qwen3.8-27b` | Both answered 4 of 4 trial questions, and the first was about 5 times faster ([evidence](evidence.md)). Each has its own limit, so the backup helps when one is used up | Qwen first: it explained large orders better, but one answer took 91 seconds, and it is only a preview |
+| The free plan of Groq | About 20 questions a day are enough while building | Paid plan: looked at again before the 30 test questions |
+| "Last month" is the newest complete month with data, and our code decides it | In a trial, a model took the wrong month | Let the AI decide |
+| Our code shows the notes about large orders under the answer | The chosen model did not always tell the whole note | Only an instruction to the AI |
+| It reads Gold in DuckLake | The PostgreSQL copy exists only for Power BI | PostgreSQL: simpler, but a second copy of the data |
+| Four locks: read-only users, a locked DuckDB, a check of every SQL, and `query_metric` first | If one lock fails, the next one still holds | Only a rule in the prompt: a model can ignore it |
+| The storage user of the AI may only open files in the Gold folder. It cannot list, write, or open Silver | Gold and Silver have separate folders, so the storage itself can refuse ([evidence](evidence.md)) | Use the user of the pipeline: it may also write and delete |
+| `query_metric` is the normal way: the AI chooses metric, filters and dates, and our code writes the SQL from the Ossie file | The AI can never invent a formula | The AI writes all SQL |
+| The form has: metrics, period, split, filters, comparison, conditions on metrics, share of the total, order and number of rows | 62 of our 64 test questions can be answered with it alone | Fewer fields: more questions need free SQL |
+| A comparison also works with a split, such as revenue by channel against the week before | Our code calculates every change, never the AI | Two answers, and the AI compares them |
+| Numbers reach the AI already written as in Power BI, such as 1.14% | It cannot round or format them wrongly | Raw numbers: 0.011622 |
+| The check of free SQL uses DuckDB's own parser, and allows only listed functions | The check and the database cannot understand a query in different ways | A list of forbidden words: easy to get around |
+| Free SQL only as a fallback, labelled "not a governed metric" | Some questions fit no metric, and the reader must see the difference | No free SQL: fewer questions can be answered |
+| The tools run in their own MCP server | Only this part knows the data passwords, and it can be tested without an AI | Everything in one program |
+| The MCP server uses the official `mcp` library and talks through standard input and output | It comes with Pydantic AI, and no port is open | A web address: one more door to protect |
+| The app hands the data passwords to the server and then forgets them | The part that talks to the AI cannot give them away | Both programs know everything |
+| The app and the MCP server run in one container | For one local user it is enough: the AI cannot read the passwords, and they only allow reading Gold | Two containers: stronger, but the tools become a network service that needs its own protection. Right for several users or private data |
+| The server writes every tool call into the log | Nothing can read data without a line in the log | The app writes it: another program could call the tools unseen |
+| Tools that read data are on the MCP server. Tools that change the page (choice buttons, charts) are in the chat app | The chart needs the last result, and the app already has it | All tools on the server: it would have to remember every chat |
+| The AI remembers the last three questions of a chat, each with the form and the answer, but without rows | Enough for "And in January?". It costs about 320 tokens each time the AI reads it, next to about 3,000 for the instructions and tools | The whole chat: one large result alone is 2,200 tokens, and Groq allows 8,000 a minute |
+| The instructions tell the AI that it has this memory | Without the rule it used the memory for "And in January?", but answered "I cannot see earlier questions" when somebody asked about it | Trusting the AI to notice it |
+| Our code names each week that is cut off by the asked dates, such as "only 4 of 7 days", when rows are split by week | "Each week of December" starts on a Thursday. Its first row looked like the full week 28 November to 4 December, but held 4 days | Always loading full weeks: gives days nobody asked for |
+| Charts: the AI chooses line or bar and the columns, in the same call as its answer. Our code takes the points from the result, and the page draws them without a library | The AI cannot draw an invented number, and a chart costs no extra AI call | The AI draws: numbers could be wrong. A chart tool of its own: one more call for each chart |
+| Lines only for time, bars biggest first, and every chart starts at zero | Same style as the report, and a small change does not look big | A scale that starts higher |
+| Our code names the highest and the lowest full period | The AI called 20,384 visits a peak, although another week had 27,794 | The AI compares the rows |
+| A line for each group, such as each channel, for the three biggest groups. For a rate, the biggest are those with the most visits | Seven lines cross each other and cannot be read. The highest rate often belongs to a tiny group | All groups, or one group at a time |
+| Week and month numbers are replaced by names with the year | By number, January 2017 came before November 2016 | Trusting the AI to choose the right column |
+| Every number of an answer is compared with what the tools gave. An unknown one is sent back once, then marked | The AI must not invent a number | Only an instruction: not certain |
+| The notes of our code are shown under the answer, next to the text of the AI | In a test, all numbers were right, but the AI put a large order into the wrong week | Trust the AI to repeat them |
+| The main model answers. At its limit the backup answers at once. When both are at their limit, we wait and say how long | Two free limits instead of one | Wait for the main model only |
+| "Not bought" always means 50 views or more, as in the report | The same answer in Power BI and in the chat | The AI chooses a limit |
+| One HTML page in the colours of the Power BI report, served by FastAPI | Nothing to build, and both belong together | React: more parts for one page |
+| The chat page has its own container on port 8082, reachable from this computer only | It gets no password that can write. There is no login, so nobody else may reach it | Inside an Airflow container: that one has all passwords |
+| The page shows the table, the dates, the version of the metrics and the SQL from our code. The AI only writes the sentences | What the AI writes cannot change them | The AI writes the table |
+| When the tool server stops, the app stops too, and Docker starts both again | It repairs itself in seconds | Reconnect inside the app: more code for a rare case |
+| The cost of every question is shown and kept in a CSV file, one row each | A flat table, opens in Excel and Power BI. A new row needs no rewriting of the file | JSON: better for nested details, and those are in the log already |
+| Costs use the list prices of Groq, written in `agent/costs.py` with their date | The free plan costs $0, which would say nothing about the real use. A model without a price shows "unknown" | Only count tokens |
+| Weekly summary: our code collects the numbers of the report page, a second AI call writes the text. It has no tools and sees only these numbers | Always the same numbers as Power BI, and nothing is forgotten | The AI collects the numbers itself: it can forget one |
+| Our code also picks the three channels, the weakest step, and the top categories and countries | In the first test, the AI compared numbers wrongly | The AI chooses: more freedom, wrong sentences |
+| A summary must say the change without very large orders, when there is one | Otherwise a normal week looks like a crash | Only an instruction: it was forgotten once |
+| Always the current version of the data, no time travel | Old versions are removed after 7 days and miss newer columns | Old versions too: more to test for a rare question |
+| One plain HTML page | One page is enough, without a build step | React, as in the guide: more work |
+| Chats in JSON files, and a log as JSON lines | One user on one computer, easy to read | Tables in PostgreSQL |
+| Our code collects the numbers of the weekly summary, and the AI writes the text | Always the same numbers as the report page | The AI collects them: it can forget one |
+| Charts are checked by our code and drawn without a library | Only columns of the real result can be drawn | A chart library |
+| 30 test questions, scored by a script. Target: 26 right | The same check can be repeated after every change | A second AI as the judge: it can be wrong too |
+
+### Files that are never committed
+
+The AI analyst writes four files into `agent/data/`. **They stay on the computer where the app runs and are never committed.** The line `data/` in `.gitignore` leaves out the whole folder.
+
+| File | What is in it | Why we keep it | How long |
+|---|---|---|---|
+| `chats.json` | The last three questions of each chat, with the filled-in forms and the answers. No rows, no SQL | The AI understands "And in January?" | 3 questions per chat, 100 chats. Older ones are removed |
+| `questions.jsonl` | One line per question: forms, answer, models, tokens, cost, seconds, warnings, errors | Review answers and find mistakes | Grows, nothing is removed |
+| `tool_calls.jsonl` | One line per call of a tool: form, SQL, number of rows, time, and any refusal | Prove what the AI ran on the data | Grows, nothing is removed |
+| `costs.csv` | One row per question: tokens, cost and the running total | Watch the costs in Excel or Power BI | Grows, nothing is removed |
+
+- **Why never:** they hold what people typed and what the AI answered. They change with every question, and they are results of running the app, not part of its code.
+- **No passwords or keys are written to them by the app.** A user could still type something private into a question, which is one more reason to keep them local.
+- **A new copy of the project starts without them.** The app creates each file when it first needs it.
+- **Deleting them is safe for the data.** The AI forgets its chats, and the logs and the cost total start again.
+- **JSON, JSON lines and CSV:** `chats.json` is rewritten as a whole, so it is one JSON document. The logs only grow, so each entry is one line. The costs are a flat table, so they are a CSV file.
+
 ## Weekly maintenance
 
 | Decision | Why | Alternative |
@@ -239,6 +310,7 @@ An aggregate is a small table with the totals already added up, one row per day 
 | Columns of `slv_sessions`, `dim_visitor` and `dim_page` | One more each: `came_from_google_site`, `visitor_group` and `product_sku` | Needed for the groups of visitors and the views of product pages |
 | Columns of `dim_product` | One more: `lifetime_units_sold` | Tells a product that never sold from one that did not sell in the chosen month |
 | Columns of `dim_date` and `dim_product` | One more each: `month_label` and `category_short` | Readable names in the report: `2017-02 (February)`, and `Drinkware` instead of its full path |
+| React chat page | One plain HTML page | No build step, and one page is enough |
 | Only the ISO week number in `dim_date` | `week_start`, `week_label`, `is_complete_week` and `week_note` added | A week over New Year stays whole, and incomplete weeks are marked and not compared |
 
 `fct_sessions` also has five extra columns: four funnel flags, needed for cart abandonment, and Google's direct flag.
@@ -319,4 +391,4 @@ Decided on 2 January 2027. In all three cases Google counts correctly, but one n
 
 ## Still open
 
-- The Power BI report
+- The AI analyst: being built. Free or paid Groq plan for the 30 test questions
