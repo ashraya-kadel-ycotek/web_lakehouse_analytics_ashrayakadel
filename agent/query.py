@@ -311,7 +311,9 @@ def large_orders(fact, filters, now, before=None) -> list[str]:
     if fact != "fct_sessions" or any(f.column.startswith(("fct_", "dim_page")) for f in filters):
         return []
     notes, without = [], []
-    for period in filter(None, (now, before)):
+    for name, period in (("This period", now), ("The period before", before)):
+        if not period:
+            continue
         sql, values = select(["total_revenue", "orders"], fact, [], filters, *period)
         revenue, orders = run(sql, values)[1][0]
         sql, values = source("fct_transactions", set(), filters, *period)
@@ -320,22 +322,35 @@ def large_orders(fact, filters, now, before=None) -> list[str]:
             f" and transaction_revenue >= {LARGE_ORDER} order by 1 desc",
             values,
         )[1]
-        rest, left = (revenue or 0) - sum(amount for amount, _ in found), (orders or 0) - len(found)
+        rest = (revenue or 0) - sum(amount for amount, _ in found)
         without.append(rest)
-        for amount, day in found:
-            notes.append(
-                f"One order of ${amount:,.2f} on {day} makes {amount / revenue:.0%} of the revenue."
-            )
         if found:
-            average = f" and the average order value ${rest / left:,.2f}" if left else ""
+            listed = " and ".join(f"${amount:,.2f} on {day}" for amount, day in found)
+            left = orders - len(found)
+            average = f", and the average order value ${rest / left:,.2f}" if left else ""
             notes.append(
-                f"Without it, {period[0]} to {period[1]} has a revenue of ${rest:,.2f}{average}."
+                f"{name} ({period[0]} to {period[1]}) has a very large order: {listed}."
+                f" Without it, the revenue of this period is ${rest:,.2f}{average}."
             )
     if notes and before and without[1]:
-        notes.append(
-            f"Without the large orders, the revenue changes by {without[0] / without[1] - 1:+.1%}."
-        )
+        change = without[0] / without[1] - 1
+        notes.append(f"Without very large orders, the revenue changes by {change:+.1%}.")
     return notes
+
+
+def referral_without_google(metrics, fact, groups, filters, start, end, show) -> list[str]:
+    """Give Referral also without the visitors from a Google site, when channels are compared."""
+    channel, group = "dim_channel.channel_grouping", "dim_visitor.visitor_group"
+    if channel not in groups or group in [*groups, *(item.column for item in filters)]:
+        return []
+    only = [Filter(column=channel, values=["Referral"]), Filter(column=group, values=["Other"])]
+    sql, values = select(metrics, fact, [], [*filters, *only], start, end)
+    columns, rows, _ = run(sql, values)
+    numbers = ", ".join(f"{name} {show(name, value)}" for name, value in zip(columns, rows[0]))
+    return [
+        "All rows include everybody. Many Referral visitors come from a Google site."
+        f" Only the other Referral visitors have: {numbers}."
+    ]
 
 
 def readable(sql: str, values: list) -> str:

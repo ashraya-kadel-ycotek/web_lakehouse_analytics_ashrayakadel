@@ -180,6 +180,33 @@ def test_shares_add_up_and_are_refused_for_rates():
             tools.query_metric([metric], "all", **by_group)
 
 
+def test_not_bought_follows_the_rules_of_the_report():
+    answer = tools.query_metric(
+        ["total_add_to_carts"],
+        "last_month",
+        group_by=["dim_product.product_name"],
+        metric_filters=[MetricFilter(metric="total_units_sold", operator="=", value=0)],
+        order_by="total_add_to_carts",
+    )
+    first = numbers(answer)[0]
+    assert answer["row_count"] == 14 and first["lifetime_units_sold"] == 11
+    assert min(row["total_product_views"] for row in numbers(answer)) >= 50
+
+
+def test_referral_is_also_given_without_the_google_site():
+    by_channel = dict(group_by=["dim_channel.channel_grouping"])
+    notes = tools.query_metric(["conversion_rate", "orders"], "last_month", **by_channel)["notes"]
+    assert any("conversion_rate 0.42%, orders 13" in note for note in notes)
+    other = Filter(column="dim_visitor.visitor_group", values=["Other"])
+    answer = tools.query_metric(["orders"], "last_month", filters=[other], **by_channel)
+    assert not any("Google site" in note for note in answer["notes"])
+
+
+def test_a_mistake_in_free_sql_is_explained():
+    with pytest.raises(Refused, match="date_key"):
+        tools.run_readonly_sql("select date_key from dim_product")
+
+
 def test_renamed_products_are_not_called_unsold():
     answer = tools.query_metric(
         ["total_product_views"],
@@ -221,8 +248,14 @@ def test_last_month_and_last_week_come_from_the_data():
 def test_the_change_without_the_large_order_is_calculated_by_our_code():
     answer = tools.query_metric(["total_revenue"], "last_month", compare_with="previous_month")
     assert answer["rows"][0]["total_revenue_change"] == "+9.3%"
-    assert any("$98,252.10" in note for note in answer["notes"])
+    assert answer["notes"][0].startswith("This period") and "$98,252.10" in answer["notes"][0]
     assert any("changes by -7.5%" in note for note in answer["notes"])
+
+
+def test_the_note_says_which_week_has_the_large_order():
+    answer = tools.query_metric(["total_revenue"], "last_week", compare_with="previous_week")
+    assert answer["notes"][0].startswith("The period before (2017-02-13 to 2017-02-19)")
+    assert "changes by -1.6%" in answer["notes"][1]
 
 
 def test_an_incomplete_week_is_not_compared():

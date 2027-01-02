@@ -201,6 +201,11 @@ Planned on 1 January 2027, now being built. It answers questions in a chat, with
 | The app and the MCP server run in one container | For one local user it is enough: the AI cannot read the passwords, and they only allow reading Gold | Two containers: stronger, but the tools become a network service that needs its own protection. Right for several users or private data |
 | The server writes every tool call into the log | Nothing can read data without a line in the log | The app writes it: another program could call the tools unseen |
 | Tools that read data are on the MCP server. Tools that change the page (choice buttons, charts) are in the chat app | The chart needs the last result, and the app already has it | All tools on the server: it would have to remember every chat |
+| The AI remembers the last three questions of a chat, each with the form and the answer, but without rows | Enough for "And in January?". It costs about 320 tokens each time the AI reads it, next to about 3,000 for the instructions and tools | The whole chat: one large result alone is 2,200 tokens, and Groq allows 8,000 a minute |
+| Every number of an answer is compared with what the tools gave. An unknown one is sent back once, then marked | The AI must not invent a number | Only an instruction: not certain |
+| The notes of our code are shown under the answer, next to the text of the AI | In a test, all numbers were right, but the AI put a large order into the wrong week | Trust the AI to repeat them |
+| The main model answers. At its limit the backup answers at once. When both are at their limit, we wait and say how long | Two free limits instead of one | Wait for the main model only |
+| "Not bought" always means 50 views or more, as in the report | The same answer in Power BI and in the chat | The AI chooses a limit |
 | Always the current version of the data, no time travel | Old versions are removed after 7 days and miss newer columns | Old versions too: more to test for a rare question |
 | One plain HTML page | One page is enough, without a build step | React, as in the guide: more work |
 | Chats in JSON files, and a log as JSON lines | One user on one computer, easy to read | Tables in PostgreSQL |

@@ -1,0 +1,191 @@
+"""Tests of the analyst with a pretended AI. They cost nothing, but need the containers.
+
+Run from the repository root:
+    uv run --no-project --env-file .env --with pytest --with duckdb==1.5.2 --with pyyaml \
+        --with "pydantic-ai-slim[groq,mcp]==2.85.0" pytest tests/test_agent_analyst.py
+"""
+
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "agent"), str(ROOT / "src")]
+
+if "AI_READER_DB_PASSWORD" not in os.environ:
+    pytest.skip("needs the running containers and .env", allow_module_level=True)
+
+from pydantic_ai import models  # noqa: E402
+from pydantic_ai.exceptions import ModelHTTPError  # noqa: E402
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart  # noqa: E402
+from pydantic_ai.models.fallback import FallbackModel  # noqa: E402
+from pydantic_ai.models.function import FunctionModel  # noqa: E402
+
+import analyst  # noqa: E402
+import memory  # noqa: E402
+import settings  # noqa: E402
+
+models.ALLOW_MODEL_REQUESTS = False  # No test may reach Groq.
+
+ORDERS = ToolCallPart("query_metric", {"metrics": ["orders"], "period": "last_month"})
+
+
+@pytest.fixture(autouse=True)
+def own_files(monkeypatch, tmp_path):
+    for name in settings.FOR_THE_SERVER:
+        if name in os.environ:
+            monkeypatch.setenv(name, os.environ[name])
+    monkeypatch.setenv("AI_LOG_FILE", str(tmp_path / "calls.jsonl"))
+    monkeypatch.setattr(memory, "FILE", tmp_path / "chats.json")
+    monkeypatch.setattr(analyst, "LOG_FILE", tmp_path / "questions.jsonl")
+
+
+def script(*replies):
+    """Pretend to be the AI: give the replies one after the other. Keep what it was told."""
+    told, left = [], list(replies)
+
+    def reply(messages, info):
+        told.append(messages)
+        part = left.pop(0)
+        if isinstance(part, Exception):
+            raise part
+        return ModelResponse(parts=[TextPart(part) if isinstance(part, str) else part])
+
+    return FunctionModel(reply), told
+
+
+def ask(model, *questions, chat="chat"):
+    async def talk():
+        async with analyst.Analyst(model) as one:
+            return [[event async for event in one.ask(question, chat)] for question in questions]
+
+    return asyncio.run(talk())
+
+
+def test_a_question_gives_steps_an_answer_and_its_origin():
+    model, _ = script(ORDERS, "There were 733 orders from 1 to 28 February 2017.")
+    (events,) = ask(model, "How many orders last month?")
+    assert [event["type"] for event in events] == ["step", "done", "answer"]
+    answer = events[-1]
+    assert answer["unproven"] == [] and "failed" not in answer
+    assert answer["results"][0]["data"] == [{"orders": 733}]
+    assert "SUM(fct_sessions.transactions)" in answer["results"][0]["sql"]
+
+
+def test_an_invented_number_is_sent_back_once():
+    model, told = script(ORDERS, "There were 999 orders.", "There were 733 orders.")
+    (events,) = ask(model, "How many orders last month?")
+    assert events[-1]["text"] == "There were 733 orders." and events[-1]["unproven"] == []
+    assert "No tool gave these numbers: 999" in str(told[-1])
+
+
+def test_an_invented_number_that_stays_gets_a_warning():
+    model, _ = script(ORDERS, "There were 999 orders.", "I am sure, 999 orders.")
+    (events,) = ask(model, "How many orders last month?")
+    assert events[-1]["unproven"] == [999]
+
+
+@pytest.mark.parametrize(
+    "text, numbers",
+    [
+        ("$116,111.60, up 9.3% (1 to 28 February 2017)", {116111.6, 9.3}),
+        ("7 channels, 12 orders", set()),
+        ("about $116K", {116}),
+    ],
+)
+def test_which_numbers_are_checked(text, numbers):
+    assert analyst.numbers_in(text) == numbers
+
+
+def test_an_unclear_question_is_asked_back():
+    choices = ["Which product earned the most?", "Which product sold the most units?"]
+    back = ToolCallPart("ask_user", {"question": "By revenue or by units?", "choices": choices})
+    model, _ = script(back)
+    (events,) = ask(model, "What is the best product?")
+    assert [event["type"] for event in events] == ["answer"]
+    assert events[0]["text"] == "By revenue or by units?" and events[0]["choices"] == choices
+
+
+def test_a_refused_form_can_be_corrected():
+    wrong = ToolCallPart("query_metric", {"metrics": ["order"], "period": "last_month"})
+    model, _ = script(wrong, ORDERS, "There were 733 orders.")
+    (events,) = ask(model, "How many orders last month?")
+    refused = [event for event in events if event["type"] == "done" and not event["ok"]]
+    assert (
+        "Did you mean orders" in refused[0]["text"]
+        and events[-1]["text"] == "There were 733 orders."
+    )
+
+
+def test_only_the_last_three_questions_are_remembered():
+    replies = [reply for n in range(5) for reply in (ORDERS, f"Answer number {n}.")]
+    model, told = script(*replies)
+    ask(model, *[f"Question number {n}?" for n in range(5)])
+    last = str(told[-1][0].parts)
+    assert "Question number 1?" in last and "Question number 3?" in last
+    assert "Question number 0?" not in last
+    saved = json.loads(memory.FILE.read_text())["chat"]
+    assert [turn["question"] for turn in saved] == [f"Question number {n}?" for n in (2, 3, 4)]
+    assert saved[0]["forms"] == [{"metrics": ["orders"], "period": "last_month"}]
+
+
+def test_chats_do_not_see_each_other():
+    memory.remember("other", "A secret question?", [], "A secret answer.")
+    model, told = script("Hello.")
+    ask(model, "Hi", chat="mine")
+    assert "secret" not in str(told)
+
+
+def busy(seconds):
+    headers = {"retry-after": str(seconds)}
+    return ModelHTTPError(429, "groq", body="limit reached", headers=headers)
+
+
+def test_the_backup_model_answers_when_the_main_one_is_at_its_limit():
+    main, _ = script(busy(30))
+    backup, _ = script("Hello.")
+    (events,) = ask(analyst.PatientModel(FallbackModel(main, backup)), "Hi")
+    assert [event["type"] for event in events] == ["answer"] and events[0]["text"] == "Hello."
+
+
+def test_when_both_are_at_their_limit_the_page_hears_how_long(monkeypatch):
+    slept = []
+
+    async def sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr(analyst.asyncio, "sleep", sleep)
+    main, _ = script(busy(30), "Hello.")
+    backup, _ = script(busy(12))
+    (events,) = ask(analyst.PatientModel(FallbackModel(main, backup)), "Hi")
+    assert events[0] == {"type": "waiting", "seconds": 12} and 12.5 in slept
+    assert events[-1]["text"] == "Hello."
+
+
+def test_a_limit_for_the_whole_day_is_said_and_not_waited_for():
+    main, _ = script(busy(3600))
+    backup, _ = script(busy(7200))
+    (events,) = ask(analyst.PatientModel(FallbackModel(main, backup)), "Hi")
+    assert events[-1]["failed"] and "Try again in 60 minutes" in events[-1]["text"]
+
+
+def test_an_endless_ai_is_stopped():
+    model, _ = script(*[ORDERS] * 30)
+    (events,) = ask(model, "How many orders last month?")
+    assert events[-1]["failed"] and len([e for e in events if e["type"] == "step"]) <= 10
+
+
+def test_every_question_is_in_the_log():
+    model, _ = script(ORDERS, "There were 733 orders.")
+    ask(model, "How many orders last month?")
+    line = json.loads(analyst.LOG_FILE.read_text())
+    assert (
+        line["question"] == "How many orders last month?"
+        and line["text"] == "There were 733 orders."
+    )
+    assert line["calls"] == [{"metrics": ["orders"], "period": "last_month"}]
+    assert line["results"] == ["r1"] and line["requests"] == 2 and "seconds" in line

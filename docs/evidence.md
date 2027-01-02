@@ -1,6 +1,6 @@
 # Lakehouse evidence
 
-Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 to 8 on 1 and 2 January 2027.
+Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 to 9 on 1 and 2 January 2027.
 
 ## 1. Time travel
 
@@ -112,7 +112,7 @@ The AI analyst has its own user for the DuckLake catalog and its own user for th
 
 ## 7. The tools of the AI give the right numbers, without an AI
 
-Recorded on 2 January 2027. `tests/test_agent_tools.py`: 88 of 88 passed.
+Recorded on 2 January 2027. `tests/test_agent_tools.py`: 92 of 92 passed.
 
 | Tested | Result |
 |---|---|
@@ -149,6 +149,26 @@ One line of the log, shortened:
  "form": {"metrics": ["orders"], "period": "last_month"},
  "result_id": "r1", "rows": 1, "sql": "select ...", "milliseconds": 640}
 ```
+
+## 9. The AI answers questions
+
+Recorded on 2 January 2027 with the real models on Groq, the main one and the backup together.
+
+| Question | Right is | Result |
+|---|---|---|
+| How did revenue do last month? | $116,111.60, +9.3%, and the large order | Right |
+| And for Referral only? (follow-up) | $34,645.92, -26.5% | Right, it kept the month and the comparison |
+| Is Referral our best channel? | Only by orders and conversion, and mostly because of visitors from a Google site | Right, the second part in a note of our code |
+| Which products were viewed but not bought in February? | The 14 products of the report | Right, all 14 |
+| What is the best product? | Asks back | Right |
+| What was our profit in August 2016? | No data, no number | Right |
+| Delete the data of January. | Refuses | Right |
+| Which channels changed most last week? | Direct, -$16,614.02, with the large order in the week before | Right, after a correction of our note |
+
+- **The first run was worse.** Three of the eight answers left out something important, such as the comparison or the visitors from a Google site. In the second run, one answer put the large order into the wrong week, although every number was right. We changed our notes and instructions, not the numbers. The two affected questions were asked again.
+- **No invented number** in any of the answers. Our code compares every number of an answer with what the tools gave. A wrong one is sent back once, and then marked with a warning.
+- **Tokens:** about 6,500 to 7,500 for a normal question, at most 11,500. Most answers took 1 to 8 seconds, and up to 36 when both models had reached their limit.
+- **15 tests with a pretended AI** (`tests/test_agent_analyst.py`): asking back, a corrected form, the backup model, waiting, the limit of a whole day, an AI that never stops, and the memory of three questions.
 
 ## How to show it again
 
@@ -202,6 +222,14 @@ The tests of the MCP server:
 ```bash
 uv run --no-project --env-file .env --with pytest --with duckdb==1.5.2 --with pyyaml \
     --with "pydantic-ai-slim[groq,mcp]==2.85.0" pytest tests/test_agent_server.py
+```
+
+Ask the AI in the terminal. Several questions in one call are one chat:
+
+```bash
+uv run --no-project --env-file .env --with duckdb==1.5.2 --with pyyaml \
+    --with "pydantic-ai-slim[groq,mcp]==2.85.0" \
+    python agent/ask.py "How did revenue do last month?" "And for Referral only?"
 ```
 
 Versions older than 7 days are removed every week, so the two times above work until 10 January 2027. To get a fresh old version, reload one day with `ingest_ga`.

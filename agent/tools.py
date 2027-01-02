@@ -7,6 +7,8 @@ from decimal import Decimal
 from itertools import count
 from typing import Literal
 
+import duckdb
+
 import query
 from check_sql import check_sql
 from gold import MAX_ROWS, Refused, run
@@ -16,6 +18,9 @@ from semantic_layer.model import MODEL_FILE
 # The last results, for explain_result, the page and the charts.
 RESULTS: OrderedDict[str, dict] = OrderedDict()
 KEEP_RESULTS = 200
+
+# A product that fewer people looked at cannot be called "not bought".
+MIN_VIEWS = 50
 _number = count(1)
 
 
@@ -109,6 +114,15 @@ def query_metric(
         for item in metric_filters
     )
     if asks_for_unsold and "dim_product.product_name" in groups:
+        # As on the page of the report: enough views, and what was sold in all months.
+        if len(groups) == 1:
+            groups.append("dim_product.lifetime_units_sold")
+            notes.append("lifetime_units_sold of 0 means never sold, above 0 sold at another time.")
+        if all(item.metric != "total_product_views" for item in metric_filters):
+            enough = MetricFilter(metric="total_product_views", operator=">=", value=MIN_VIEWS)
+            metric_filters = [*metric_filters, enough]
+            metrics = list(dict.fromkeys([*metrics, enough.metric]))
+            notes.append(f"Only products with {MIN_VIEWS} views or more. Fewer say nothing.")
         renamed = query.renamed_products()
         filters.append(Filter(column="dim_product.product_name", operator="!=", values=renamed))
         notes.append(f"{len(renamed)} products sold under another name are left out.")
@@ -138,7 +152,8 @@ def query_metric(
 
     if {"total_revenue", "average_order_value"} & set(metrics):
         notes += query.large_orders(fact, filters, (start, end), previous)
-    notes += [f"{name}: {text}" for name in metrics if (text := query.notes_of(name))]
+    notes += query.referral_without_google(metrics, fact, groups, filters, start, end, show)
+    about = {name: text for name in metrics if (text := query.notes_of(name))}
     return keep(
         columns,
         rows,
@@ -152,6 +167,7 @@ def query_metric(
                 else {}
             ),
             "notes": notes,
+            **({"about_the_metrics": about} if about else {}),
         },
         {"sql": query.readable(sql, values), "tables": sorted(set(tables_in(sql)))},
     )
@@ -164,7 +180,11 @@ def run_readonly_sql(sql: str) -> dict:
         sql: one DuckDB SELECT. Use describe_dataset to see tables and columns.
     """
     tables = check_sql(sql, set(query.ossie()["tables"]))
-    columns, rows, more = run(sql)
+    try:
+        columns, rows, more = run(sql)
+    except (duckdb.ProgrammingError, duckdb.DataError) as error:
+        # A wrong column or type. The first line says which one.
+        raise Refused(f"The SQL has an error. {str(error).splitlines()[0]}") from None
     return keep(
         columns,
         rows,
@@ -198,7 +218,11 @@ def keep(columns: list[str], rows: list[tuple], answer: dict, origin: dict) -> d
     first, last = query.loaded_dates()
     RESULTS[result_id] = {
         "result_id": result_id,
-        **{key: answer[key] for key in ("dates", "compared_with", "label") if key in answer},
+        **{
+            key: answer[key]
+            for key in ("dates", "compared_with", "label", "notes")
+            if key in answer
+        },
         **origin,
         "data_covers": f"{first} to {last}",
         "model_version": model_version(),

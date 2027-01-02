@@ -6,6 +6,9 @@ from pathlib import Path
 
 from mcp import StdioServerParameters
 
+MODEL = os.environ.get("AI_MODEL", "openai/gpt-oss-120b")
+BACKUP_MODEL = os.environ.get("AI_BACKUP_MODEL", "qwen/qwen3.8-27b")
+
 # What the MCP server needs. Nothing else reaches it, also not the key of the AI model.
 FOR_THE_SERVER = (
     "DUCKLAKE_BUCKET",
