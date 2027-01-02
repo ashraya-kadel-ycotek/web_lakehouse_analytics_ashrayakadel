@@ -24,8 +24,15 @@ KEEP_RESULTS = 200
 # A chart with three lines needs more rows than the AI may see: three lines of a month of days.
 LINE_ROWS = 100
 
-# Plain numbers would put January 2017 before November 2016.
-WITH_YEAR = {"dim_date.iso_week": "dim_date.week_label", "dim_date.month": "dim_date.month_label"}
+# Their notes name days and orders of all months. Our code names only those of the asked dates.
+DATED = ("sessions", "total_revenue", "average_order_value")
+
+# The report uses these columns. Plain numbers would also put January 2017 before November 2016.
+AS_IN_REPORT = {
+    "dim_date.iso_week": "dim_date.week_label",
+    "dim_date.month": "dim_date.month_label",
+    "dim_product.product_category": "dim_product.category_short",
+}
 
 # A product that fewer people looked at cannot be called "not bought".
 MIN_VIEWS = 50
@@ -140,21 +147,27 @@ def query_metric(
     metrics = list(dict.fromkeys([*metrics, *(item.metric for item in metric_filters)]))
     fact = query.check_metrics(metrics)
     groups = [query.check_column(name, fact) for name in group_by or []]
-    groups = list(dict.fromkeys(WITH_YEAR.get(group, group) for group in groups))
+    groups = list(dict.fromkeys(AS_IN_REPORT.get(group, group) for group in groups))
     if order_by:
-        order_by = WITH_YEAR.get(f"dim_date.{order_by.split('.')[-1]}", order_by)
+        full = {name.split(".")[1]: name for name in AS_IN_REPORT}
+        order_by = AS_IN_REPORT.get(full.get(order_by.split(".")[-1]), order_by)
     if len(groups) > 2:
         raise Refused("Use at most two columns in group_by.")
     filters = [
         item.model_copy(update={"column": query.check_column(item.column, fact)})
         for item in filters
     ]
+    for item in filters:  # "Notebooks & Journals" is a short name, "Home/Office/..." a full one.
+        if item.column == "dim_product.product_category" and "/" not in "".join(item.values):
+            item.column = "dim_product.category_short"
     filters = [
         item.model_copy(update={"values": query.check_values(item, item.column)})
         for item in filters
     ]
     start, end, notes = query.find_dates(period, start_date, end_date)
     notes += query.cut_weeks(groups, start, end)
+    if not compare_with:
+        notes += query.incomplete_week(start, end)
     asks_for_unsold = any(
         item.metric == "total_units_sold" and item.operator == "=" and item.value == 0
         for item in metric_filters
@@ -220,7 +233,13 @@ def query_metric(
     if {"total_revenue", "average_order_value"} & set(metrics):
         notes += query.large_orders(fact, filters, (start, end), previous)
     notes += query.referral_without_google(metrics, fact, groups, filters, start, end, show)
-    about = {name: text for name in metrics if (text := query.notes_of(name))}
+    if "sessions" in metrics:
+        notes += query.peak_days([(start, end), previous])
+    if any("Unknown" in row[: len(groups)] for row in rows):
+        notes.append(
+            '"Unknown" means that Google gave no name. Never call it the best: take the next.'
+        )
+    about = {name: text for name in metrics if name not in DATED and (text := query.notes_of(name))}
     return keep(
         columns,
         rows,
@@ -233,6 +252,7 @@ def query_metric(
                 if row_count > limit
                 else {}
             ),
+            **first_places(metrics, groups, columns, rows, row_count, previous),
             **extremes(metrics, columns, rows, f"{start} to {end}", row_count, lines),
             "notes": notes,
             **({"about_the_metrics": about} if about else {}),
@@ -300,13 +320,7 @@ def weekly_summary(week: date | None = None) -> dict:
         RESULTS[part["result_id"]]["title"] = title
 
     first = parts["Key numbers"]
-    days = [day for name in ("dates", "compared_with") for day in first.get(name, "").split(" to ")]
     notes = [note for part in parts.values() for note in part["notes"]]
-    for peak in re.findall(r"\d{4}-\d\d-\d\d", query.notes_of("sessions")):
-        if min(filter(None, days)) <= peak <= max(days):
-            note = f"{peak} had 1.5 times the usual visits of its week, or more."
-            notes.append(note)
-            RESULTS[first["result_id"]]["notes"].append(note)  # For the page.
     return {
         "week": first["dates"],
         "compared_with": first.get("compared_with", "nothing, see the notes"),
@@ -337,6 +351,20 @@ def highlights(parts: dict) -> dict:
         "Categories that sold best": parts["Top 5 categories"]["rows"][:3],
         "Countries with the most visits": parts["Top 10 countries"]["rows"][:3],
     }
+
+
+def first_places(metrics, groups, columns, rows, row_count: int, previous) -> dict:
+    """Name the first group for each metric, so the AI never has to compare them."""
+    known = [row for row in rows if row[0] not in (None, "Unknown")]
+    few = 1 < len(known) <= 15 and row_count <= len(rows)
+    if len(groups) != 1 or is_time(columns[0]) or len(metrics) < 2 or previous or not few:
+        return {}
+    found = {}
+    for name in metrics:
+        place = columns.index(name)
+        row = max(known, key=lambda row: -1 if row[place] is None else row[place])
+        found[name] = f"{row[0]} with {show(name, row[place])}"
+    return {"first_place": found}
 
 
 def extremes(metrics, columns, rows, dates: str, row_count: int, lines: dict | None) -> dict:

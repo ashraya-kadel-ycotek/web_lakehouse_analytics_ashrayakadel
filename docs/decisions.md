@@ -209,6 +209,13 @@ Planned on 1 January 2027, now being built. It answers questions in a chat, with
 | Our code names the highest and the lowest full period | The AI called 20,384 visits a peak, although another week had 27,794 | The AI compares the rows |
 | A line for each group, such as each channel, for the three biggest groups. For a rate, the biggest are those with the most visits | Seven lines cross each other and cannot be read. The highest rate often belongs to a tiny group | All groups, or one group at a time |
 | Week and month numbers are replaced by names with the year | By number, January 2017 came before November 2016 | Trusting the AI to choose the right column |
+| One incomplete week is never compared, also when the AI forgets to ask for a comparison | The AI compared 2 days with 7 days and called it a fall | Trusting the AI to notice it |
+| Our code names only the peak days inside the asked dates | The AI called a day in January a day of December | Giving the AI the full list |
+| "Unknown" is never named as the best | It means that Google gave no name. The AI called it the best campaign | Hiding these rows: the total would be wrong |
+| Product categories always have the short names of the report | Same names in the AI and in Power BI, and fewer attempts | The full path, such as "Home/Office/Notebooks & Journals" |
+| The AI answers with temperature 0 | The same question should give the same answer | 0.2: a bit more varied text |
+| Our code names the first place for each metric, and a follow-up keeps the group and the dates of the last answer | The AI said that Direct had more orders than Referral, and forgot the channel in a follow-up | Trusting the AI to compare and remember |
+| The AI is tested with 30 questions, each compared with BigQuery and Power BI | Power BI and the AI read the same lakehouse, so only BigQuery can show that the lakehouse itself is right | Comparing the AI only with our own SQL |
 | Every number of an answer is compared with what the tools gave. An unknown one is sent back once, then marked | The AI must not invent a number | Only an instruction: not certain |
 | The notes of our code are shown under the answer, next to the text of the AI | In a test, all numbers were right, but the AI put a large order into the wrong week | Trust the AI to repeat them |
 | The main model answers. At its limit the backup answers at once. When both are at their limit, we wait and say how long | Two free limits instead of one | Wait for the main model only |
@@ -391,4 +398,4 @@ Decided on 2 January 2027. In all three cases Google counts correctly, but one n
 
 ## Still open
 
-- The AI analyst: being built. Free or paid Groq plan for the 30 test questions
+- The README, the architecture diagram and the automatic checks on GitHub

@@ -389,10 +389,62 @@ def test_few_rows_by_time_and_group_stay_complete():
     assert not any("Too many rows" in note for note in answer["notes"])
 
 
+def test_only_peak_days_of_the_asked_dates_are_named():
+    december = ("dates", date(2016, 12, 1), date(2016, 12, 31))
+    notes = tools.query_metric(["sessions"], *december, compare_with="previous_month")["notes"]
+    assert [note[:10] for note in notes if "1.5 times" in note] == ["2016-12-05", "2016-12-19"]
+    assert "about_the_metrics" not in tools.query_metric(["sessions"], "last_month")
+
+
+def test_categories_have_the_short_names_of_the_report():
+    form = dict(metrics=["total_product_revenue"], period="last_month")
+    short = tools.query_metric(**form, group_by=["category_short"])["rows"]
+    full = tools.query_metric(**form, group_by=["product_category"], order_by="product_category")
+    assert {row["category_short"] for row in full["rows"]} == {r["category_short"] for r in short}
+    notebooks = Filter(column="dim_product.product_category", values=["Notebooks & Journals"])
+    assert tools.query_metric(**form, filters=[notebooks])["rows"] == [
+        {"total_product_revenue": "$12,930.51"}
+    ]
+
+
+def test_the_first_place_is_named_for_each_metric():
+    form = dict(metrics=["total_revenue", "orders"], period="last_month")
+    answer = tools.query_metric(**form, group_by=["channel_grouping"])
+    assert answer["first_place"] == {
+        "total_revenue": "Direct with $57,663.61",
+        "orders": "Referral with 265",
+    }
+    campaigns = tools.query_metric(["orders"], "last_month", group_by=["campaign"])
+    assert "first_place" not in campaigns
+    assert "first_place" not in tools.query_metric(**form, group_by=["country"])
+
+
+def test_unknown_is_never_the_best_campaign():
+    campaigns = tools.query_metric(["total_revenue"], "last_month", group_by=["campaign"])
+    assert any('"Unknown" means' in note for note in campaigns["notes"])
+    channels = tools.query_metric(["orders"], "last_month", group_by=["channel_grouping"])
+    assert not any('"Unknown" means' in note for note in channels["notes"])
+
+
 def test_cut_weeks_are_named_only_for_rows_by_week():
     december = ("dates", date(2016, 12, 1), date(2016, 12, 31))
     by_month = tools.query_metric(["orders"], *december, ["dim_date.month_label"])
     assert not any("incomplete" in note for note in by_month["notes"])
+
+
+def test_an_incomplete_week_warns_without_a_comparison_too():
+    two_days = tools.query_metric(["sessions"], "dates", date(2017, 2, 27), date(2017, 2, 28))
+    assert any("only 2 of 7 days" in note for note in two_days["notes"])
+    compared = tools.query_metric(
+        ["sessions"], "dates", date(2017, 2, 27), date(2017, 2, 28), compare_with="previous_week"
+    )
+    assert "compared_with" not in compared and "sessions_previous" not in compared["rows"][0]
+    for start, end in (
+        (date(2017, 2, 20), date(2017, 2, 26)),
+        (date(2017, 2, 1), date(2017, 2, 28)),
+    ):
+        notes = tools.query_metric(["sessions"], "dates", start, end)["notes"]
+        assert not any("incomplete" in note for note in notes)
 
 
 def test_values_are_found_without_exact_capitals():
