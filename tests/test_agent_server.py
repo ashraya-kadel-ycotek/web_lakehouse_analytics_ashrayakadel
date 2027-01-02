@@ -62,7 +62,7 @@ def content(answer) -> dict:
     return json.loads(words(answer))
 
 
-def test_the_ai_gets_five_tools_and_the_page_one_more(start):
+def test_the_server_has_the_five_tools_and_two_for_the_app(start):
     names, _, _ = start()
     assert names == [
         "list_metrics",
@@ -70,6 +70,7 @@ def test_the_ai_gets_five_tools_and_the_page_one_more(start):
         "query_metric",
         "run_readonly_sql",
         "explain_result",
+        "weekly_summary",
         "read_result",
     ]
 

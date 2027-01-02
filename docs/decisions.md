@@ -202,6 +202,8 @@ Planned on 1 January 2027, now being built. It answers questions in a chat, with
 | The server writes every tool call into the log | Nothing can read data without a line in the log | The app writes it: another program could call the tools unseen |
 | Tools that read data are on the MCP server. Tools that change the page (choice buttons, charts) are in the chat app | The chart needs the last result, and the app already has it | All tools on the server: it would have to remember every chat |
 | The AI remembers the last three questions of a chat, each with the form and the answer, but without rows | Enough for "And in January?". It costs about 320 tokens each time the AI reads it, next to about 3,000 for the instructions and tools | The whole chat: one large result alone is 2,200 tokens, and Groq allows 8,000 a minute |
+| The instructions tell the AI that it has this memory | Without the rule it used the memory for "And in January?", but answered "I cannot see earlier questions" when somebody asked about it | Trusting the AI to notice it |
+| Our code names each week that is cut off by the asked dates, such as "only 4 of 7 days", when rows are split by week | "Each week of December" starts on a Thursday. Its first row looked like the full week 28 November to 4 December, but held 4 days | Always loading full weeks: gives days nobody asked for |
 | Every number of an answer is compared with what the tools gave. An unknown one is sent back once, then marked | The AI must not invent a number | Only an instruction: not certain |
 | The notes of our code are shown under the answer, next to the text of the AI | In a test, all numbers were right, but the AI put a large order into the wrong week | Trust the AI to repeat them |
 | The main model answers. At its limit the backup answers at once. When both are at their limit, we wait and say how long | Two free limits instead of one | Wait for the main model only |
@@ -212,6 +214,9 @@ Planned on 1 January 2027, now being built. It answers questions in a chat, with
 | When the tool server stops, the app stops too, and Docker starts both again | It repairs itself in seconds | Reconnect inside the app: more code for a rare case |
 | The cost of every question is shown and kept in a CSV file, one row each | A flat table, opens in Excel and Power BI. A new row needs no rewriting of the file | JSON: better for nested details, and those are in the log already |
 | Costs use the list prices of Groq, written in `agent/costs.py` with their date | The free plan costs $0, which would say nothing about the real use. A model without a price shows "unknown" | Only count tokens |
+| Weekly summary: our code collects the numbers of the report page, a second AI call writes the text. It has no tools and sees only these numbers | Always the same numbers as Power BI, and nothing is forgotten | The AI collects the numbers itself: it can forget one |
+| Our code also picks the three channels, the weakest step, and the top categories and countries | In the first test, the AI compared numbers wrongly | The AI chooses: more freedom, wrong sentences |
+| A summary must say the change without very large orders, when there is one | Otherwise a normal week looks like a crash | Only an instruction: it was forgotten once |
 | Always the current version of the data, no time travel | Old versions are removed after 7 days and miss newer columns | Old versions too: more to test for a rare question |
 | One plain HTML page | One page is enough, without a build step | React, as in the guide: more work |
 | Chats in JSON files, and a log as JSON lines | One user on one computer, easy to read | Tables in PostgreSQL |

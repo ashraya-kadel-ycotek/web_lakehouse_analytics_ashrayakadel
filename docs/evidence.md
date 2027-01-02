@@ -1,6 +1,6 @@
 # Lakehouse evidence
 
-Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 to 10 on 1 and 2 January 2027.
+Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 to 11 on 1 and 2 January 2027.
 
 ## 1. Time travel
 
@@ -112,7 +112,7 @@ The AI analyst has its own user for the DuckLake catalog and its own user for th
 
 ## 7. The tools of the AI give the right numbers, without an AI
 
-Recorded on 2 January 2027. `tests/test_agent_tools.py`: 92 of 92 passed.
+Recorded on 2 January 2027. `tests/test_agent_tools.py`: 111 of 111 passed.
 
 | Tested | Result |
 |---|---|
@@ -168,7 +168,7 @@ Recorded on 2 January 2027 with the real models on Groq, the main one and the ba
 - **The first run was worse.** Three of the eight answers left out something important, such as the comparison or the visitors from a Google site. In the second run, one answer put the large order into the wrong week, although every number was right. We changed our notes and instructions, not the numbers. The two affected questions were asked again.
 - **No invented number** in any of the answers. Our code compares every number of an answer with what the tools gave. A wrong one is sent back once, and then marked with a warning.
 - **Tokens:** about 6,500 to 7,500 for a normal question, at most 11,500. Most answers took 1 to 8 seconds, and up to 36 when both models had reached their limit.
-- **19 tests with a pretended AI** (`tests/test_agent_analyst.py`): asking back, a corrected form, the backup model, waiting, the limit of a whole day, an AI that never stops, and the memory of three questions.
+- **23 tests with a pretended AI** (`tests/test_agent_analyst.py`): asking back, a corrected form, the backup model, waiting, the limit of a whole day, an AI that never stops, and the memory of three questions.
 
 ## 10. The chat page
 
@@ -196,6 +196,30 @@ Recorded on 2 January 2027 with the running container and a real browser.
 | What is the best product? (asks back) | 3,271 (2,816) | 69 | $0.000678 |
 
 These are the list prices of Groq. The free plan charges nothing.
+
+## 11. The weekly summary
+
+Recorded on 2 January 2027. Ask "Write the summary of last week." on the chat page.
+
+> **Weekly summary, 2017-02-20 to 2017-02-26**
+>
+> Revenue was $25,145.27, down 42.1% (without very large orders the change is -1.6%).
+>
+> - Visits: There were 15,171 sessions, down 8.3%. 1.03% of them ended in an order, compared with 1.42% the week before.
+> - Channels: Direct changed most, by -$16,614.02 to $11,318.47. Then came Display, -$1,041.90, and Referral, -$959.07.
+> - Way to an order: Most visitors leave between product view and cart. Only 26.33% go on, compared with 26.81% the week before.
+> - Categories: Notebooks & Journals sold best with $3,063.21, followed by Water Bottles and Tumblers and Bags.
+> - Countries: Most visits came from United States with 6,342 and a conversion rate of 2.29%, followed by India and United Kingdom.
+
+| Check | Result |
+|---|---|
+| Same numbers as Power BI: 519 values of all 18 weeks (key numbers, channels, categories, countries), calculated again with separate SQL on PostgreSQL. Bounce rate and step rates were not part of this check | 0 different |
+| Week after the large order | Names both changes, -42.1% and -1.6% |
+| Incomplete week (27 and 28 February), and the week after an incomplete one (7 November) | No change is given, and the text says why |
+| A week without data (August 2016) | No summary, no number |
+| Cost of one summary at list price | $0.0015 to $0.0021 |
+
+**What the first try got wrong:** every number was right, but both models called the wrong step the lowest, and one left out the change without the large order. Now our code picks what the summary talks about, and a summary without the second change is sent back once.
 
 ## How to show it again
 

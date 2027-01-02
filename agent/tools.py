@@ -1,8 +1,9 @@
-"""The five tools of the AI analyst. They need no AI, and every answer comes from Gold."""
+"""The tools of the AI analyst. They need no AI, and every answer comes from Gold."""
 
 import hashlib
+import re
 from collections import OrderedDict
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from itertools import count
 from typing import Literal
@@ -21,6 +22,40 @@ KEEP_RESULTS = 200
 
 # A product that fewer people looked at cannot be called "not bought".
 MIN_VIEWS = 50
+
+# The questions of the page "Weekly Summary" in the report.
+WEEKLY = {
+    "Key numbers": {
+        "metrics": [
+            "total_revenue",
+            "sessions",
+            "users",
+            "average_order_value",
+            "conversion_rate",
+            "bounce_rate",
+        ],
+        "compare_with": "previous_week",
+    },
+    "Revenue by channel": {
+        "metrics": ["total_revenue"],
+        "group_by": ["dim_channel.channel_grouping"],
+        "compare_with": "previous_week",
+    },
+    "Steps to an order": {
+        "metrics": ["view_to_cart_rate", "cart_to_checkout_rate", "checkout_to_purchase_rate"],
+        "compare_with": "previous_week",
+    },
+    "Top 5 categories": {
+        "metrics": ["total_product_revenue"],
+        "group_by": ["dim_product.category_short"],
+        "limit": 5,
+    },
+    "Top 10 countries": {
+        "metrics": ["sessions", "conversion_rate", "bounce_rate"],
+        "group_by": ["dim_geography.country"],
+        "limit": 10,
+    },
+}
 _number = count(1)
 
 
@@ -109,6 +144,7 @@ def query_metric(
         for item in filters
     ]
     start, end, notes = query.find_dates(period, start_date, end_date)
+    notes += query.cut_weeks(groups, start, end)
     asks_for_unsold = any(
         item.metric == "total_units_sold" and item.operator == "=" and item.value == 0
         for item in metric_filters
@@ -210,6 +246,66 @@ def explain_result(result_id: str) -> dict:
 
 
 # Helpers --------------------------------------------------------------------
+
+
+def weekly_summary(week: date | None = None) -> dict:
+    """All numbers of the page "Weekly Summary" of the report, for one week.
+
+    Args:
+        week: any day of the week. Without it: the newest complete week.
+    """
+    if week:
+        monday = week - timedelta(week.weekday())
+        period = {"period": "dates", "start_date": monday, "end_date": monday + timedelta(6)}
+    else:
+        period = {"period": "last_week"}
+    parts = {title: query_metric(**period, **form) for title, form in WEEKLY.items()}
+    for title, part in parts.items():
+        RESULTS[part["result_id"]]["title"] = title
+
+    first = parts["Key numbers"]
+    days = [day for name in ("dates", "compared_with") for day in first.get(name, "").split(" to ")]
+    notes = [note for part in parts.values() for note in part["notes"]]
+    for peak in re.findall(r"\d{4}-\d\d-\d\d", query.notes_of("sessions")):
+        if min(filter(None, days)) <= peak <= max(days):
+            note = f"{peak} had 1.5 times the usual visits of its week, or more."
+            notes.append(note)
+            RESULTS[first["result_id"]]["notes"].append(note)  # For the page.
+    return {
+        "week": first["dates"],
+        "compared_with": first.get("compared_with", "nothing, see the notes"),
+        "notes": list(dict.fromkeys(notes)),
+        "highlights": highlights(parts),
+        "result_ids": [part["result_id"] for part in parts.values()],
+    }
+
+
+def highlights(parts: dict) -> dict:
+    """Pick what the summary talks about, so the AI never has to compare or choose."""
+    compared = "compared_with" in parts["Key numbers"]
+    channels = list(zip(exact(parts["Revenue by channel"]), parts["Revenue by channel"]["rows"]))
+    if compared:
+        channels.sort(key=lambda pair: -abs(pair[0]["total_revenue_difference"] or 0))
+    steps = exact(parts["Steps to an order"])[0]
+    weakest = min(WEEKLY["Steps to an order"]["metrics"], key=lambda name: steps[name] or 0)
+    step = weakest.removesuffix("_rate").replace("_", " ")
+    shown = parts["Steps to an order"]["rows"][0]
+    return {
+        "Key numbers": parts["Key numbers"]["rows"][0],
+        f"Channels with the {'biggest change' if compared else 'most revenue'}": [
+            row for _, row in channels[:3]
+        ],
+        f"Step where most visitors leave: {step}. This share goes on": {
+            name: value for name, value in shown.items() if name.startswith(weakest)
+        },
+        "Categories that sold best": parts["Top 5 categories"]["rows"][:3],
+        "Countries with the most visits": parts["Top 10 countries"]["rows"][:3],
+    }
+
+
+def exact(part: dict) -> list[dict]:
+    """The numbers of a result before they were written as text."""
+    return RESULTS[part["result_id"]]["data"]
 
 
 def keep(columns: list[str], rows: list[tuple], answer: dict, origin: dict) -> dict:

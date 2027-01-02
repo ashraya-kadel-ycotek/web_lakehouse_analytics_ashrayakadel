@@ -202,6 +202,35 @@ def test_referral_is_also_given_without_the_google_site():
     assert not any("Google site" in note for note in answer["notes"])
 
 
+def test_the_weekly_summary_has_the_numbers_of_the_report():
+    answer = tools.weekly_summary()
+    first = answer["highlights"]["Key numbers"]
+    assert answer["week"] == "2017-02-20 to 2017-02-26"
+    assert (first["total_revenue"], first["total_revenue_change"]) == ("$25,145.27", "-42.1%")
+    assert any("changes by -1.6%" in note for note in answer["notes"])
+    results = [tools.RESULTS[result_id]["rows"] for result_id in answer["result_ids"]]
+    assert [len(rows) for rows in results] == [1, 7, 1, 5, 10]
+    _, channels, step, *_ = answer["highlights"].items()
+    changed = [row["channel_grouping"] for row in channels[1]]
+    assert changed == ["Direct", "Display", "Referral"]
+    assert "view to cart" in step[0] and step[1]["view_to_cart_rate"] == "26.33%"
+    assert tools.RESULTS[answer["result_ids"][3]]["title"] == "Top 5 categories"
+
+
+def test_any_day_finds_its_week_and_names_its_peak_day():
+    answer = tools.weekly_summary(date(2016, 12, 7))
+    assert answer["week"] == "2016-12-05 to 2016-12-11"
+    for notes in (answer["notes"], tools.RESULTS[answer["result_ids"][0]]["notes"]):
+        assert sum(note.startswith("2016-12-05 had 1.5 times") for note in notes) == 1
+
+
+@pytest.mark.parametrize("day", [date(2016, 11, 2), date(2016, 11, 9), date(2017, 2, 28)])
+def test_a_summary_without_two_complete_weeks_has_no_change(day):
+    answer = tools.weekly_summary(day)
+    assert any("incomplete" in note for note in answer["notes"])
+    assert "total_revenue_change" not in answer["highlights"]["Key numbers"]
+
+
 def test_a_mistake_in_free_sql_is_explained():
     with pytest.raises(Refused, match="date_key"):
         tools.run_readonly_sql("select date_key from dim_product")
@@ -264,6 +293,43 @@ def test_an_incomplete_week_is_not_compared():
     )
     assert "compared_with" not in answer
     assert any("only 2 of 7 days" in note for note in answer["notes"])
+
+
+@pytest.mark.parametrize("column", ["week_start", "week_label", "iso_week"])
+@pytest.mark.parametrize(
+    "start, end",
+    [
+        (date(2016, 12, 1), date(2016, 12, 31)),  # Both ends are cut.
+        (date(2016, 12, 5), date(2016, 12, 18)),  # Two full weeks.
+        (date(2016, 12, 7), date(2016, 12, 9)),  # Three days of one week.
+        (date(2016, 11, 1), date(2017, 2, 28)),  # The data itself starts and ends in a week.
+    ],
+)
+def test_every_cut_week_is_named_with_its_days(column, start, end):
+    notes = tools.query_metric(["orders"], "dates", start, end, [f"dim_date.{column}"])["notes"]
+    counted = gold.run(
+        "select date_trunc('week', session_date)::date, count(distinct session_date)"
+        " from fct_sessions where session_date between ? and ? group by 1 order by 1",
+        [start, end],
+    )[1]
+    cut = [f"The week {week} to {week + timedelta(6)}" for week, days in counted if days < 7]
+    found = [note for note in notes if "incomplete here" in note]
+    assert [note.split(" is incomplete")[0] for note in found] == cut
+    for (_, days), note in zip([row for row in counted if row[1] < 7], found):
+        assert f"only {days} of 7 days" in note
+
+
+def test_the_order_can_be_written_with_or_without_the_table():
+    form = dict(metrics=["orders"], period="all", group_by=["dim_date.week_label"])
+    short = tools.query_metric(**form, order_by="week_label", order="lowest")
+    full = tools.query_metric(**form, order_by="dim_date.week_label", order="lowest")
+    assert full["rows"] == short["rows"]
+
+
+def test_cut_weeks_are_named_only_for_rows_by_week():
+    december = ("dates", date(2016, 12, 1), date(2016, 12, 31))
+    by_month = tools.query_metric(["orders"], *december, ["dim_date.month_label"])
+    assert not any("incomplete" in note for note in by_month["notes"])
 
 
 def test_values_are_found_without_exact_capitals():

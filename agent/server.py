@@ -45,7 +45,10 @@ class LoggedServer(MCPServer):
         try:
             answer = await super().call_tool(name, arguments, context)
             if name in ("query_metric", "run_readonly_sql"):
-                line |= about_result(answer)
+                line |= about_result(json.loads(answer.content[0].text)["result_id"])
+            if name == "weekly_summary":
+                ids = json.loads(answer.content[0].text)["result_ids"]
+                line["results"] = [about_result(result_id) for result_id in ids]
             return answer
         except UnexpectedToolError as error:
             reason = error.__cause__
@@ -62,9 +65,9 @@ class LoggedServer(MCPServer):
             write_log(line | {"milliseconds": round((time.perf_counter() - start) * 1000)})
 
 
-def about_result(answer) -> dict:
+def about_result(result_id: str) -> dict:
     """Return the number, the size and the SQL of a result."""
-    result = tools.RESULTS[json.loads(answer.content[0].text)["result_id"]]
+    result = tools.RESULTS[result_id]
     return {
         "result_id": result["result_id"],
         "rows": len(result["data"]),
@@ -86,6 +89,7 @@ for tool in (
     tools.query_metric,
     tools.run_readonly_sql,
     tools.explain_result,
+    tools.weekly_summary,
     read_result,
 ):
     server.tool(structured_output=False)(tool)

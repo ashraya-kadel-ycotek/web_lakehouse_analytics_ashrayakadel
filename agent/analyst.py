@@ -7,7 +7,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Callable
 from contextvars import ContextVar
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from fastmcp.client.transports import StdioTransport
@@ -31,10 +31,12 @@ from pydantic_ai.providers.groq import GroqProvider
 import costs
 import memory
 import settings
-from prompt import instructions
+from prompt import WRITER, instructions
 
 LIMITS = UsageLimits(request_limit=8, tool_calls_limit=10)
 LONGEST_WAIT = 65
+# These end the work of the AI. They are not steps of their own.
+OWN_TOOLS = ("ask_user", "weekly_summary")
 # The model writes special spaces and hyphens, which look odd in some fonts.
 PLAIN = {0x202F: " ", 0x00A0: " ", 0x2011: "-"}
 LOG_FILE = Path(
@@ -51,6 +53,14 @@ class AskUser(BaseModel):
     question: str = Field(description="A short question to the user.")
     choices: list[str] = Field(
         min_length=2, max_length=3, description="Complete questions that the user can pick."
+    )
+
+
+class WeeklySummary(BaseModel):
+    """Give the written summary of one week, the same numbers as on the page of the report."""
+
+    week: date | None = Field(
+        None, description="Any day of the week. Leave it out for the newest complete week."
     )
 
 
@@ -110,20 +120,40 @@ class Analyst:
 
     def __init__(self, model=None):
         self.server = tool_server()
+        model = model or build_model()
+        model_settings = {
+            "temperature": 0.2,
+            # On the free plan, the backup model refuses requests with a much higher limit.
+            "max_tokens": 1500,
+            "extra_body": {"reasoning_effort": "low"},
+        }
         self.agent = Agent(
-            model or build_model(),
+            model,
             instructions=instructions(),
-            output_type=[str, ToolOutput(AskUser, name="ask_user", description=AskUser.__doc__)],
-            # read_result is for the page only.
-            toolsets=[self.server.filtered(lambda _, tool: tool.name != "read_result")],
+            output_type=[
+                str,
+                ToolOutput(AskUser, name="ask_user", description=AskUser.__doc__),
+                ToolOutput(WeeklySummary, name="weekly_summary", description=WeeklySummary.__doc__),
+            ],
+            # Our code calls these two itself.
+            toolsets=[
+                self.server.filtered(
+                    lambda _, tool: tool.name not in ("read_result", "weekly_summary")
+                )
+            ],
             retries=2,
-            model_settings={
-                "temperature": 0.2,
-                "max_tokens": 1500,
-                "extra_body": {"reasoning_effort": "low"},
-            },
+            model_settings=model_settings,
         )
         self.agent.output_validator(check_numbers)
+        # Writes the weekly summary. It has no tools, only the numbers it is given.
+        self.writer = Agent(
+            model,
+            instructions=WRITER,
+            retries=2,
+            model_settings=model_settings,
+        )
+        self.writer.output_validator(check_large_orders)
+        self.writer.output_validator(check_numbers)
 
     async def __aenter__(self):
         await self.agent.__aenter__()
@@ -159,21 +189,25 @@ class Analyst:
         status = "answered"
         try:
             prompt = memory.as_text(memory.recall(chat_id)) + question
-            async with self.agent.iter(prompt, usage_limits=LIMITS) as run:
-                async for node in run:
-                    self._follow(node, seen, tell)
-                output = run.result.output
+            output, messages = await self._run(self.agent, prompt, seen, tell)
+            title = ""
+            if isinstance(output, WeeklySummary):
+                title, numbers = await self._collect(output, seen, tell)
+                output, messages = await self._run(self.writer, numbers, seen, tell)
             if isinstance(output, AskUser):
                 status = "asked back"
                 end |= {"text": output.question, "choices": output.choices}
             else:
-                end["text"] = output = output.translate(PLAIN)
-                end["unproven"] = unproven(output, run.all_messages())
+                output = output.translate(PLAIN)
+                end |= {"text": title + output, "unproven": unproven(output, messages)}
             end["results"] = [await self._read(result_id) for result_id in seen["results"]]
             memory.remember(
                 chat_id, question, seen["forms"], " / ".join([end["text"], *end["choices"]])
             )
         except LimitReached as reason:
+            status = "failed"
+            end |= {"text": str(reason), "failed": True}
+        except ModelRetry as reason:  # The weekly summary was refused, such as without data.
             status = "failed"
             end |= {"text": str(reason), "failed": True}
         except AgentRunError as error:
@@ -192,13 +226,38 @@ class Analyst:
         end.pop("error", None)
         tell(end)
 
+    async def _run(self, agent: Agent, prompt: str, seen: dict, tell) -> tuple:
+        """Run one AI. Return what it says, and all messages."""
+        async with agent.iter(prompt, usage_limits=LIMITS) as run:
+            async for node in run:
+                self._follow(node, seen, tell)
+            return run.result.output, run.all_messages()
+
+    async def _collect(self, asked: WeeklySummary, seen: dict, tell) -> tuple[str, str]:
+        """Get the numbers of the week. Return the title, and the text for the writer."""
+        form = asked.model_dump(mode="json", exclude_none=True)
+        step = {"id": "weekly_summary", "tool": "weekly_summary"}
+        seen["calls"][step["id"]] = form
+        tell(step | {"type": "step", "form": form})
+        try:
+            numbers = await self.server.direct_call_tool("weekly_summary", form)
+        except ModelRetry as reason:
+            tell(step | {"type": "done", "ok": False, "text": str(reason)})
+            raise
+        numbers = numbers if isinstance(numbers, dict) else json.loads(numbers)
+        seen["results"] += numbers.pop("result_ids")
+        seen["forms"].append({"weekly_summary": numbers["week"]})
+        text = json.dumps(numbers, ensure_ascii=False)
+        tell(step | {"type": "done", "ok": True, "text": text})
+        return f"**Weekly summary, {numbers['week']}**\n\n", text
+
     def _follow(self, node, seen: dict, tell: Callable[[dict], None]) -> None:
         """Tell the page about each call of a tool and its answer."""
         if Agent.is_call_tools_node(node):
             reply = node.model_response
             seen["replies"].append((reply.model_name, reply.usage))
             for part in reply.parts:
-                if isinstance(part, ToolCallPart) and part.tool_name != "ask_user":
+                if isinstance(part, ToolCallPart) and part.tool_name not in OWN_TOOLS:
                     form = part.args_as_dict(raise_if_invalid=False)
                     seen["calls"][part.tool_call_id] = form
                     tell(
@@ -252,13 +311,21 @@ def unproven(answer: str, messages: list[ModelMessage]) -> list[float]:
     return sorted(numbers_in(answer) - numbers_in(given))
 
 
-def check_numbers(ctx: RunContext, output: str | AskUser) -> str | AskUser:
+def check_numbers(ctx: RunContext, output):
     """Send an answer with an unknown number back once. After that, the page shows a warning."""
     if isinstance(output, str) and ctx.retry == 0 and (wrong := unproven(output, ctx.messages)):
         listed = ", ".join(f"{number:.15g}" for number in wrong)
         raise ModelRetry(
             f"No tool gave these numbers: {listed}. Copy numbers exactly, or leave them out."
         )
+    return output
+
+
+def check_large_orders(ctx: RunContext, output: str) -> str:
+    """Send a summary back once, when it hides what very large orders did to the revenue."""
+    change = re.search(r"large orders, the revenue changes by [+-]?([\d.]+%)", str(ctx.prompt))
+    if change and ctx.retry == 0 and change[1] not in re.sub(r"\s", "", output):
+        raise ModelRetry("Also say how the revenue changes without very large orders.")
     return output
 
 

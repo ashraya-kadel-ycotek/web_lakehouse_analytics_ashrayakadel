@@ -202,6 +202,43 @@ def test_every_question_is_in_the_log():
     assert line["results"] == ["r1"] and line["requests"] == 2 and "seconds" in line
 
 
+# Weekly summary ------------------------------------------------------------
+
+SUMMARY = ToolCallPart("weekly_summary", {"week": "2017-02-22"})
+
+
+def test_the_summary_is_written_from_the_given_numbers_only():
+    model, told = script(SUMMARY, "Revenue: $25,145.27, -42.1%, without large orders -1.6 %.")
+    (events,) = ask(model, "Write the summary of last week.")
+    assert [event["type"] for event in events] == ["step", "done", "answer"]
+    answer = events[-1]
+    assert answer["text"].startswith("**Weekly summary, 2017-02-20 to 2017-02-26**")
+    assert len(answer["results"]) == 5 and answer["requests"] == 2 and answer["unproven"] == []
+    writer = str(told[1])
+    assert "You have no tools" in writer and "Write the summary of last week" not in writer
+    assert memory.recall("chat")[0]["forms"] == [{"weekly_summary": "2017-02-20 to 2017-02-26"}]
+
+
+def test_a_wrong_number_in_the_summary_is_sent_back():
+    model, _ = script(SUMMARY, "Revenue: $25,999, or -1.6%.", "Revenue: $25,145.27, or -1.6%.")
+    (events,) = ask(model, "Write the summary of last week.")
+    assert "$25,145.27" in events[-1]["text"] and events[-1]["unproven"] == []
+
+
+def test_a_summary_may_not_hide_the_large_order():
+    hidden, told_all = "Revenue fell 42.1%.", "Revenue fell 42.1%, or 1.6% without large orders."
+    model, _ = script(SUMMARY, hidden, told_all)
+    (events,) = ask(model, "Write the summary of last week.")
+    assert events[-1]["text"].endswith(told_all)
+
+
+def test_a_week_without_data_has_no_summary():
+    model, _ = script(ToolCallPart("weekly_summary", {"week": "2016-08-01"}))
+    (events,) = ask(model, "Write the summary of the first week of August 2016.")
+    assert events[-1]["failed"] and "There is no data" in events[-1]["text"]
+    assert not events[1]["ok"]
+
+
 # Costs ---------------------------------------------------------------------
 
 MAIN, BACKUP = "openai/gpt-oss-120b", "qwen/qwen3.8-27b"

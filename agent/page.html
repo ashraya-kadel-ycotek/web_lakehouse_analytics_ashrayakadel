@@ -89,6 +89,7 @@ code { font: 0.86em var(--mono); }
 
 /* Table */
 .card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.card h4 { margin: 0; padding: 12px 14px 2px; font: 500 15px var(--display); color: var(--accent); }
 .tablewrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
 th, td { padding: 8px 14px; border-bottom: 1px solid var(--line); text-align: left; }
@@ -151,7 +152,7 @@ textarea { flex: 1; border: 0; outline: none; resize: none; background: none; co
 <script>
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), input = $("input"), log = $("log");
-const EXAMPLES = ["How did revenue do last month?", "Is Referral our best channel?", "Which products were viewed but not bought in February?"];
+const EXAMPLES = ["How did revenue do last month?", "Is Referral our best channel?", "Write the summary of last week.", "Which products were viewed but not bought in February?"];
 const FIRST_ROWS = 6;
 let chatId, running = null;
 
@@ -180,12 +181,21 @@ function markdown(text) {
 
 const label = (name) => { const text = name.replaceAll("_", " "); return text[0].toUpperCase() + text.slice(1); };
 
+/** One row that compares two periods reads better as a list, one line for each metric. */
+function asList(result) {
+  const row = result.rows[0], metrics = Object.keys(row).filter((name) => `${name}_previous` in row);
+  if (result.rows.length > 1 || !metrics.length || Object.keys(row).length !== metrics.length * 4) return result;
+  const lines = (source) => metrics.map((m) => ({ metric: label(m), this_period: source[m], period_before: source[`${m}_previous`], difference: source[`${m}_difference`], change: source[`${m}_change`] }));
+  return { ...result, rows: lines(row), data: lines(result.data[0]) };
+}
+
 /** The numbers come ready from the server, written as in Power BI. */
 function table(result, all) {
+  result = asList(result);
   const columns = Object.keys(result.rows[0]);
   const side = (c) => result.data.every((row) => row[c] === null || typeof row[c] === "number") ? ' class="num"' : "";
   const rows = all ? result.rows : result.rows.slice(0, FIRST_ROWS);
-  return `<div class="card"><div class="tablewrap"><table><tr>${columns.map((c) => `<th${side(c)}>${safe(label(c))}</th>`).join("")}</tr>`
+  return `<div class="card">${result.title ? `<h4>${safe(result.title)}</h4>` : ""}<div class="tablewrap"><table><tr>${columns.map((c) => `<th${side(c)}>${safe(label(c))}</th>`).join("")}</tr>`
     + rows.map((row) => `<tr>${columns.map((c) => `<td${side(c)}>${safe(row[c])}</td>`).join("")}</tr>`).join("") + "</table></div>"
     + (rows.length < result.rows.length ? `<button type="button" class="more" data-do="all">Show all ${result.rows.length} rows</button>` : "") + "</div>";
 }

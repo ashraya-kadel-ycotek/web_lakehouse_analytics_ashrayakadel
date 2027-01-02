@@ -205,6 +205,24 @@ def find_previous(kind: str, start: date, end: date, asked_end: date) -> tuple[d
     return before, before + timedelta(6)
 
 
+def cut_weeks(groups: list[str], start: date, end: date) -> list[str]:
+    """Name the weeks of which the rows hold only some days, when rows are split by week."""
+    if not {"dim_date.week_start", "dim_date.week_label", "dim_date.iso_week"} & set(groups):
+        return []
+    notes = []
+    # Only the first and the last week of a period can be cut.
+    for monday in sorted({day - timedelta(day.weekday()) for day in (start, end)}):
+        sunday = monday + timedelta(6)
+        first, last = max(start, monday), min(end, sunday)
+        days = (last - first).days + 1
+        if days < 7:
+            notes.append(
+                f"The week {monday} to {sunday} is incomplete here: only {days} of 7 days"
+                f" ({first} to {last}). Do not compare it with full weeks."
+            )
+    return notes
+
+
 # Writing the SQL ------------------------------------------------------------
 
 
@@ -282,6 +300,8 @@ def finish(
 ) -> tuple[str, list]:
     """Add the conditions on metrics, the order and the number of rows."""
     names = [name for name, _ in groups_with_names(groups)]
+    # The AI often writes table.column here, as in group_by.
+    order_by = dict(zip(groups, names)).get(order_by, order_by)
     values = [item.value for item in metric_filters]
     conditions = " and ".join(f"{item.metric} {item.operator} ?" for item in metric_filters)
     by_time = names and re.search(r"date|month|week|year|quarter|^day$", names[0])
