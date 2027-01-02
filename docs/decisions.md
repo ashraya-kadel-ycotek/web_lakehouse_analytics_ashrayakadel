@@ -186,6 +186,7 @@ Planned on 1 January 2027, now being built. It answers questions in a chat, with
 | Our code shows the notes about large orders under the answer | The chosen model did not always tell the whole note | Only an instruction to the AI |
 | It reads Gold in DuckLake | The PostgreSQL copy exists only for Power BI | PostgreSQL: simpler, but a second copy of the data |
 | Four locks: read-only users, a locked DuckDB, a check of every SQL, and `query_metric` first | If one lock fails, the next one still holds | Only a rule in the prompt: a model can ignore it |
+| The storage user of the AI may only open files in the Gold folder. It cannot list, write, or open Silver | Gold and Silver have separate folders, so the storage itself can refuse ([evidence](evidence.md)) | Use the user of the pipeline: it may also write and delete |
 | `query_metric` is the normal way: the AI chooses metric, filters and dates, and our code writes the SQL from the Ossie file | The AI can never invent a formula | The AI writes all SQL |
 | Free SQL only as a fallback, labelled "not a governed metric" | Some questions fit no metric, and the reader must see the difference | No free SQL: fewer questions can be answered |
 | The tools run in their own MCP server | Only this part knows the data passwords, and it can be tested without an AI | Everything in one program |

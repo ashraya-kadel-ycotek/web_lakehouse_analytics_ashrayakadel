@@ -1,6 +1,6 @@
 # Lakehouse evidence
 
-Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, part 5 on 1 January 2027.
+Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 and 6 on 1 January 2027.
 
 ## 1. Time travel
 
@@ -84,6 +84,23 @@ Two open-source models on Groq got the same four questions. They used our real O
 
 **Decided from this:** `gpt-oss-120b` is the main model and `qwen3.8-27b` the backup. Both were right, but the first was about 5 times faster on the free plan. The notes about large orders will be shown by our own code, because `gpt-oss-120b` left out the 7.5%.
 
+## 6. The AI can read Gold and nothing else
+
+The AI analyst has its own user for the DuckLake catalog and its own user for the storage. Its DuckDB connection is also locked. `tests/test_gold_access.py` tries to get around this: 24 of 24 checks passed.
+
+| The AI tries to | Result | Stopped by |
+|---|---|---|
+| Read Gold | Works: $522,574.73, 3,851 orders, 319,982 sessions, all 15 tables | |
+| Read Silver data | Blocked | Locked DuckDB, and the storage user |
+| Change, create or delete a table | Blocked | Read-only connection, and the catalog user |
+| Write a file into the Gold folder | Blocked | Storage user |
+| Read a file of the computer, or a page on the internet | Blocked | Locked DuckDB |
+| Open another database, install an extension, switch the lock off | Blocked | Locked DuckDB |
+| Read the load history of the pipeline | Blocked | Catalog user |
+
+- **What it can still see:** the names of the Silver tables and their number of rows, because they are in the same catalog. Not their content.
+- **Speed:** connecting takes 0.6 seconds, a question by channel 0.4 seconds.
+
 ## How to show it again
 
 Iceberg, optionally with a time (UTC) to travel back to:
@@ -109,6 +126,13 @@ The trial of the AI models, with `GROQ_API_KEY` in `.env`. It takes about 3 minu
 
 ```bash
 uv run --env-file .env agent/model_trial.py
+```
+
+The access of the AI:
+
+```bash
+uv run --no-project --env-file .env --with pytest --with duckdb==1.5.2 \
+    pytest tests/test_gold_access.py
 ```
 
 Versions older than 7 days are removed every week, so the two times above work until 10 January 2027. To get a fresh old version, reload one day with `ingest_ga`.

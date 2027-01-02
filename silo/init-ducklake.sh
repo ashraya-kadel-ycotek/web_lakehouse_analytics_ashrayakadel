@@ -1,5 +1,6 @@
 #!/bin/bash
-# Create the DuckLake bucket and a user that can reach only that bucket.
+# Create the DuckLake bucket, a user that can reach only that bucket, and a user
+# for the AI analyst that can only read the Gold files.
 # Safe to run again: every step leaves an existing setup in the same state.
 set -euo pipefail
 
@@ -44,4 +45,26 @@ if ! mcli admin user info silo "$DUCKLAKE_S3_ACCESS_KEY" --json \
   mcli admin policy attach silo ducklake-readwrite --user "$DUCKLAKE_S3_ACCESS_KEY"
 fi
 
-echo "DuckLake bucket and user are ready."
+# The AI analyst: read single Gold files. It cannot list, write, or open Silver.
+cat > /tmp/gold-policy.json <<JSON
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": ["arn:aws:s3:::$DUCKLAKE_BUCKET/lakehouse/gold/*"]
+    }
+  ]
+}
+JSON
+
+mcli admin policy create silo gold-readonly /tmp/gold-policy.json
+mcli admin user add silo "$AI_S3_ACCESS_KEY" "$AI_S3_SECRET_KEY" >/dev/null
+
+if ! mcli admin user info silo "$AI_S3_ACCESS_KEY" --json \
+    | { read -r info; [[ "$info" == *gold-readonly* ]]; }; then
+  mcli admin policy attach silo gold-readonly --user "$AI_S3_ACCESS_KEY"
+fi
+
+echo "DuckLake bucket and users are ready."
