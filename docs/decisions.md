@@ -120,8 +120,10 @@ Four pages: Executive Overview, Acquisition & Audience, Conversion & Product Per
 | The 10 biggest categories, with short names. They open to show their products | February has 38 categories with sales, and the question is which products sell | All categories, or a second chart |
 | The funnel by channel and device shows rates, not buyers | Buyers by channel are already on the page before | Repeat the counts |
 | Product metrics read the detailed product table | The daily product table has no channel or device, so those filters would not work | Add both to the daily table |
-| "Viewed but never bought" always covers all four months | 35 of the 55 products on the February list were bought in another month | Follow the month filter |
-| 7 renamed products are left out of that table, with a note | They were sold under another name, so "never bought" would be wrong | Mark them |
+| "Viewed but not bought" follows the month, channel and device filters, and shows the units sold in all four months | A reader expects every visual to follow the filters. The extra column tells a quiet month from a product that never sold: of 14 products in February, 10 were sold in another month | Always four months: the filters seem broken. Or only the filters: both kinds look equally bad |
+| That table needs 50 views or more, and lists the products most often added to the cart first | With 2 or 3 views, "nobody bought it" means nothing. The first rows are products that people wanted | Every product: 80 rows in February, mostly noise |
+| 10 renamed products are left out of that table, with a note | They were sold under another name, so "not bought" would be wrong | Mark them |
+| Page 2 has a filter for the visitor group, and a column for the bounce rate in the shop | The two corrections are visible where channels are compared | Only in the notes |
 | One reset button per page, made with a bookmark | It returns to February and also clears clicked bars | The built-in "Clear all slicers" button: reported as unreliable for single-choice filters |
 | Arrow buttons between the pages | A clear order in a presentation | Page tabs |
 | Green means better, red means worse. For the bounce rate, a rise is red | A higher bounce rate is bad: more visits leave at once | Green for every rise |
@@ -166,7 +168,7 @@ It starts by itself when the Gold audit passes.
 | Load the new tables next to the old ones, then swap all 15 at once | Power BI never sees a mix. If a step fails, the old data stays | Replace them one by one |
 | Copy everything every time | Always an exact copy of Gold. All 15 tables take about 90 seconds | Only new dates: old rows could be left behind |
 | The official Ossie check runs inside `publish` | A broken file can never be published | Only before a commit: easy to forget |
-| Compare the row counts of all tables and the results of all 31 metrics | A wrong amount does not change a row count | Only row counts |
+| Compare the row counts of all tables and the results of all 34 metrics | A wrong amount does not change a row count | Only row counts |
 | No indexes | Power BI loads whole tables | Add them: slower copy, no gain |
 | Each publish is recorded in Airflow | It copies everything at once, and our audit table works per date | A separate table |
 | Skipped while a load is open or failed | Gold may then hold untested data | Publish anyway |
@@ -257,7 +259,10 @@ An aggregate is a small table with the totals already added up, one row per day 
 |---|---|---|
 | Latest category per SKU | Most common category, shared by name | Sales with a category: 97% instead of 50%. Past sales that changed category when a day was added: 0.8% instead of 10% |
 | Dimensions loaded by date | Rebuilt from all loaded dates | Old names cannot return |
+| A product view is action type 2 | Action type 2, and the real product page | Google sends no view event for the real product page |
 | Airflow 3.4 | 3.3.2 | Already built and tested |
+| Columns of `slv_sessions`, `dim_visitor` and `dim_page` | One more each: `came_from_google_site`, `visitor_group` and `product_sku` | Needed for the groups of visitors and the views of product pages |
+| Columns of `dim_product` | One more: `lifetime_units_sold` | Tells a product that never sold from one that did not sell in the chosen month |
 | Columns of `dim_date` and `dim_product` | One more each: `month_label` and `category_short` | Readable names in the report: `2017-02 (February)`, and `Drinkware` instead of its full path |
 | React chat page | One plain HTML page | No build step, and one page is enough |
 | Only the ISO week number in `dim_date` | `week_start`, `week_label`, `is_complete_week` and `week_note` added | A week over New Year stays whole, and incomplete weeks are marked and not compared |
@@ -294,8 +299,33 @@ We first planned August to November 2016, then compared both ranges in full and 
 | February 2017 | 62,192 | 733 | $116,112 |
 | **Total** | **319,982** | **3,851** | **$522,575** |
 
+## Three fixes for misleading numbers
+
+Decided on 2 January 2027. In all three cases Google counts correctly, but one number mixes two different groups. We delete nothing: the totals of sessions, orders, revenue and bounces still equal Google's. We make the groups visible.
+
+| Topic | Decision | Why | Alternative |
+|---|---|---|---|
+| Product views | A page address ending in `.axd`, the real product page, counts as a view too | Google sends its view event only for the quick view pop-up. 14,962 visits opened only a real product page, so view to cart looked like 40.1% instead of 29.0% | Keep the number and add a warning |
+| Both kinds of views | Quick views and product page views are also two separate metrics | The address is our own rule, so the reader can see both parts | Only the total |
+| Repeated view events | 1,147 events are left out | Almost all repeat a quick view of the same product | Count them twice |
+| Product pages without a known product | 490 of 59,216 openings (0.8%) count for the visit, not for a product. The product is found by what visitors added to the cart on that page, then by its title | An "Unknown" product would appear as "viewed but never bought" | A product called Unknown |
+| Visitors from `mall.googleplex.com` | Each visitor gets a group: "Google site" or "Other" | They make 28.5% of the revenue in 5.3% of the visits. Referral converts at 4.92% with them, and 0.74% without | Delete them, or give them their own channel: no longer equal to Google |
+| The group belongs to the visitor | All visits of such a browser are in the group | If only the visit is marked, Referral still shows 2.44%, because many come back another way | Mark only the visit |
+| Name of the group | "Google site" | The domain belongs to Google's headquarters, but the data does not prove that they are staff | "Employees" |
+| Bounce rate in the shop | A second metric, for visits that start in the shop (`shop.`) | 42% of the visits start on a separate front page (`www.`), which makes 52% of all bounces. In the shop the rate is 40.3%, not 48.6% | Change the bounce rate itself: no longer equal to Google |
+| Where the group is kept | A visit is marked in Silver. The group is in `dim_visitor`, which is rebuilt from all dates | A visitor who comes from that site later also changes the group of the earlier visits | In `fct_sessions`: old dates would keep the old group |
+| Rows of product pages | One row at position 0 in `fct_product_events`, with the product from `dim_page` | All product metrics stay in one table, and Google's own positions start at 1 | An own table |
+| Limit for unknown product pages | The load fails when more than 2% have no known product. Today it is 0.8% | More would mean that the website changed its addresses | No limit |
+| Rules for the AI in the Ossie file | When channels are compared, it also gives the result without the Google site group. It never divides sales by views, and never says "employees" | Otherwise it would repeat the misleading conclusions | Leave it to the reader |
+| Checks | They stay strict, and expect the new rows exactly | A check that is switched off finds nothing | Allow a small difference |
+
+**Checked after the change:** sessions, orders, revenue, bounces, users and page views equal BigQuery on all 120 days. So do the quick views, the opened product pages and the visits with a view. 28 of 31 metrics are the same as before, and the 3 view metrics changed as planned.
+
 ## Known limits of the data
 
+- **Google does not name the product of a real product page.** We find it by the page address. 56 visits opened `/shop.axd`, which is not a product, and count as a visit with a view (0.1%).
+- **Some products are still sold more often than they are viewed.** Some carts were filled in an earlier visit, and some events are missing in Google's data.
+- **The group "Google site" can be too small.** A visitor on another device, or without cookies, is not recognised.
 - **One order is 15% of February's revenue:** $17,859.50 on 14 February 2017. February revenue is 9.3% higher than January with it, and 7.5% lower without it.
 - **A note on page 1 of the report says this**, so the growth of February is not misread.
 - **A second large order:** $7,003.50 on 12 December 2016. Revenue of that week is 3.5% higher than the week before with it, and 8.9% lower without it.
@@ -311,7 +341,7 @@ We first planned August to November 2016, then compared both ranges in full and 
 - **City is often unknown**, so reports should use country.
 - **182 large orders (100 or more units) make 34% of product revenue.** The typical order is $52, the average $136.
 - **Half of the November visits came from Social**, mostly YouTube, and bought almost nothing. This makes November's conversion look low.
-- **Some products are viewed under one name and sold under another.** 7 of the 31 products that look "viewed but never bought" were sold, for example Yoga Mat as Yoga Mat Purple. The report leaves them out of that list, with a note, and we keep the product table as Google sends it.
+- **Some products are viewed under one name and sold under another.** 10 of the 37 products that look "viewed but never bought" were sold, for example Yoga Mat as Yoga Mat Purple. The report leaves them out of that list, with a note, and we keep the product table as Google sends it.
 
 ## Still open
 

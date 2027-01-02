@@ -21,5 +21,11 @@ with cleaned as (
     from {{ ref('slv_hits') }}
 )
 
-select *, {{ surrogate_key(['hostname', 'page_path']) }} as page_key
+select
+    *,
+    {{ surrogate_key(['hostname', 'page_path']) }} as page_key,
+    -- A quick view has Google's own view event, so it is never counted twice.
+    hit_type = 'PAGE'
+        and coalesce(ecommerce_action_type, 0) <> 2
+        and {{ product_page_name('page_path') }} is not null as is_product_page
 from cleaned

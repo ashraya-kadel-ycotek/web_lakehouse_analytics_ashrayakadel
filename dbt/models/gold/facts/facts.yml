@@ -25,7 +25,7 @@ models:
       - {name: time_on_site_seconds, description: "Session length in seconds. NULL when not recorded."}
       - {name: transactions, description: "Number of orders. 0 when there were none."}
       - {name: revenue, description: "Google's session total. 0 without an order, NULL when the amount is not known. Goods only, except from 5 August to about 14 September 2016, when it includes tax and shipping."}
-      - {name: has_product_view, description: "True when a product page was viewed."}
+      - {name: has_product_view, description: "True when a product was opened as a quick view or on its own page."}
       - {name: has_add_to_cart, description: "True when a product was added to the cart."}
       - {name: has_checkout, description: "True when checkout was reached."}
       - {name: has_purchase, description: "True when the session has an order."}
@@ -55,7 +55,7 @@ models:
       - {name: events, description: "1 for an event, otherwise 0."}
 
   - name: fct_product_events
-    description: "One row per product per hit. Products only shown in a list count as 0 in every measure."
+    description: "One row per product per hit, and one per opened product page. Products only shown in a list count as 0 in every measure."
     data_tests:
       - unique_key:
           arguments:
@@ -69,7 +69,7 @@ models:
     columns:
       - {name: session_key, description: "Session the product belongs to."}
       - {name: hit_number, description: "Hit the product belongs to."}
-      - {name: product_position, description: "Position in the hit's product list. Starts at 1."}
+      - {name: product_position, description: "Position in the hit's product list. Starts at 1. 0 is the product of a real product page."}
       - {name: session_date, description: "Reporting date in Pacific time. Joins to dim_date."}
       - {name: visitor_key, description: "Joins to dim_visitor."}
       - {name: channel_key, description: "Joins to dim_channel."}
@@ -79,7 +79,7 @@ models:
       - {name: action_type, description: "Joins to dim_ecommerce_action."}
       - {name: product_key, description: "Joins to dim_product."}
       - {name: is_impression, description: "True when the product was only shown in a list."}
-      - {name: product_views, description: "1 for a detail view, otherwise 0. Google records some views twice."}
+      - {name: product_views, description: "1 for a quick view or a real product page, otherwise 0. For only quick views use action_type 2."}
       - {name: add_to_carts, description: "1 when added to the cart, otherwise 0."}
       - {name: purchases, description: "1 for a product line in an order, otherwise 0. Orders are counted in fct_transactions."}
       - {name: quantity, description: "Units sold. 0 on rows that are not sales."}

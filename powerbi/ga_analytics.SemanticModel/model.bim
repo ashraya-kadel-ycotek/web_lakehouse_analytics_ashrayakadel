@@ -209,6 +209,18 @@
             "sourceColumn": "is_purchaser",
             "dataType": "boolean",
             "description": "True when any loaded session has a transaction."
+          },
+          {
+            "name": "visitor_group",
+            "sourceColumn": "visitor_group",
+            "dataType": "string",
+            "description": "Google site: at least one loaded visit came from mall.googleplex.com, a site on the domain of Google's headquarters. Otherwise Other.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"The values are Google site and Other. It belongs to the visitor, so all visits of that browser are in the group. Probably Google staff, but the data does not prove it.\", \"synonyms\": [\"Google visitors\", \"internal visitors\", \"outside customers\", \"external visitors\"]}"
+              }
+            ]
           }
         ],
         "description": "One row per visitor. A visitor is a browser, not a person. Holds current values only.",
@@ -496,7 +508,7 @@
             "name": "hostname",
             "sourceColumn": "hostname",
             "dataType": "string",
-            "description": "Website host name."
+            "description": "Website host name. shop. is the shop, www. is a separate front page."
           },
           {
             "name": "page_path",
@@ -527,6 +539,13 @@
             "sourceColumn": "page_path_level_1",
             "dataType": "string",
             "description": "First part of the page path."
+          },
+          {
+            "name": "product_sku",
+            "sourceColumn": "product_sku",
+            "dataType": "string",
+            "description": "Product of a real product page (address with .axd). Unknown for every other page, and for 1% of the opened product pages.",
+            "isHidden": true
           }
         ],
         "description": "One row per page, plus one Unknown page for sessions without a landing page.",
@@ -609,6 +628,18 @@
               {
                 "name": "OssieAIContext",
                 "value": "{\"instructions\": \"Two categories can share a short name. Use product_category to tell them apart.\", \"synonyms\": [\"short category\", \"category name\"]}"
+              }
+            ]
+          },
+          {
+            "name": "lifetime_units_sold",
+            "sourceColumn": "lifetime_units_sold",
+            "dataType": "int64",
+            "description": "Units sold under this product name on all loaded dates. 0 when it never sold.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"No filter on dates, channels or devices changes it. Never add it up: every SKU of a name has the same number. For units in a period use total_units_sold.\", \"synonyms\": [\"sold in all four months\", \"ever sold\"]}"
               }
             ]
           }
@@ -776,7 +807,7 @@
             "name": "has_product_view",
             "sourceColumn": "has_product_view",
             "dataType": "boolean",
-            "description": "True when a product page was viewed."
+            "description": "True when a product was opened as a quick view or on its own page."
           },
           {
             "name": "has_add_to_cart",
@@ -900,7 +931,19 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"Lower is better.\", \"synonyms\": [\"bounces\", \"left immediately\"]}"
+                "value": "{\"instructions\": \"Lower is better. 42% of the visits land on a separate front page (www.) and make 52% of all bounces. When bounce rates are compared, also give shop_bounce_rate: Social has 59.5%, but only 34.9% in the shop.\", \"synonyms\": [\"bounces\", \"left immediately\"]}"
+              }
+            ],
+            "formatString": "0.00%"
+          },
+          {
+            "name": "shop_bounce_rate",
+            "expression": "DIVIDE(CALCULATE(SUM(fct_sessions[bounces]), KEEPFILTERS(LEFT(dim_page[hostname], 4) = \"shop\")), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1), KEEPFILTERS(LEFT(dim_page[hostname], 4) = \"shop\")))",
+            "description": "Share of visits that left after one interaction, only for visits that land in the shop, not on the separate front page.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"instructions\": \"Lower is better. It is not Google's bounce rate: that is bounce_rate. In the shop it rose from 36.5% in November to 46.1% in February, while bounce_rate looks the same.\", \"synonyms\": [\"bounce rate in the shop\", \"bounces in the shop\"]}"
               }
             ],
             "formatString": "0.00%"
@@ -944,7 +987,7 @@
           {
             "name": "product_view_sessions",
             "expression": "COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_product_view] = TRUE())), 0)",
-            "description": "Visits that viewed a product. The first step of the funnel.",
+            "description": "Visits that opened a product, as a quick view or on its own page. The first step of the funnel.",
             "annotations": [
               {
                 "name": "OssieAIContext",
@@ -980,7 +1023,7 @@
           {
             "name": "view_to_cart_rate",
             "expression": "DIVIDE(COALESCE(CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_add_to_cart] = TRUE())), 0), CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[has_product_view] = TRUE())))",
-            "description": "Visits that added to the cart, as a share of visits that viewed a product.",
+            "description": "Visits that added to the cart, as a share of visits that opened a product (quick view or its own page).",
             "annotations": [
               {
                 "name": "OssieAIContext",
@@ -1284,7 +1327,7 @@
             "name": "product_position",
             "sourceColumn": "product_position",
             "dataType": "int64",
-            "description": "Position in the hit's product list. Starts at 1.",
+            "description": "Position in the hit's product list. Starts at 1. 0 is the product of a real product page.",
             "isHidden": true
           },
           {
@@ -1352,7 +1395,7 @@
             "name": "product_views",
             "sourceColumn": "product_views",
             "dataType": "int64",
-            "description": "1 for a detail view, otherwise 0. Google records some views twice.",
+            "description": "1 for a quick view or a real product page, otherwise 0. For only quick views use action_type 2.",
             "isHidden": true
           },
           {
@@ -1384,7 +1427,7 @@
             "isHidden": true
           }
         ],
-        "description": "One row per product per hit. Products only shown in a list count as 0 in every measure.",
+        "description": "One row per product per hit, and one per opened product page. Products only shown in a list count as 0 in every measure.",
         "partitions": [
           {
             "name": "fct_product_events",
@@ -1404,18 +1447,42 @@
         "annotations": [
           {
             "name": "OssieAIContext",
-            "value": "{\"instructions\": \"5 million rows, and 93% are products only shown in a list. Main table for product views, units and product revenue, also by channel, device or country.\"}"
+            "value": "{\"instructions\": \"5 million rows, and 92% are products only shown in a list. Main table for product views, units and product revenue, also by channel, device or country.\"}"
           }
         ],
         "measures": [
           {
             "name": "total_product_views",
             "expression": "SUM(fct_product_events[product_views])",
-            "description": "Number of product page views. Google records some views twice.",
+            "description": "How often products were opened: quick views and real product pages.",
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"synonyms\": [\"product views\", \"views of a product\"]}"
+                "value": "{\"instructions\": \"Google sends a view event only for the quick view pop-up. Our data adds the real product pages by their address, so this is not Google's own number. quick_views and product_page_views show the two parts. About 1% of the opened product pages have no known product and are missing here.\", \"synonyms\": [\"product views\", \"views of a product\"]}"
+              }
+            ],
+            "formatString": "#,0"
+          },
+          {
+            "name": "quick_views",
+            "expression": "COALESCE(CALCULATE(COUNTROWS(fct_product_events), KEEPFILTERS(fct_product_events[product_views] = 1), KEEPFILTERS(fct_product_events[action_type] = 2)), 0)",
+            "description": "How often the quick view pop-up of a product was opened. This is Google's own view event, without its repeats.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"quick view\", \"pop-up views\", \"detail views\"]}"
+              }
+            ],
+            "formatString": "#,0"
+          },
+          {
+            "name": "product_page_views",
+            "expression": "COALESCE(CALCULATE(COUNTROWS(fct_product_events), KEEPFILTERS(fct_product_events[product_views] = 1), KEEPFILTERS(fct_product_events[action_type] <> 2)), 0)",
+            "description": "How often the real page of a product was opened. Counted by the page address (.axd), because Google sends no view event for it.",
+            "annotations": [
+              {
+                "name": "OssieAIContext",
+                "value": "{\"synonyms\": [\"product page openings\", \"product pages opened\"]}"
               }
             ],
             "formatString": "#,0"
@@ -1439,7 +1506,7 @@
             "annotations": [
               {
                 "name": "OssieAIContext",
-                "value": "{\"instructions\": \"For products that are viewed but not bought, look for total_product_views above 0 and total_units_sold of 0, by product_name. Never call these 7 unsold, they were sold under a similar name: Google Men's Weatherblock Shell Jacket Black; Google Women's Weatherblock Shell Jacket Black; Google Women's Performance Full Zip Jacket Black; Google Men's Softshell Jacket Black/Grey; Google Collapsible Duffel; Google Stretch Fit Hat; Yoga Mat.\", \"synonyms\": [\"units\", \"items sold\", \"quantity sold\"]}"
+                "value": "{\"instructions\": \"For products that are viewed but not bought, look for total_product_views of 50 or more and total_units_sold of 0, by product_name. With fewer views, say that there are too few to judge. Also give dim_product.lifetime_units_sold: above 0 means that it sold in another period or channel, only 0 means never bought. Never call these 10 unsold, they were sold under a similar name: Google Men's Weatherblock Shell Jacket Black; Google Women's Weatherblock Shell Jacket Black; Google Women's Performance Full Zip Jacket Black; Google Men's Softshell Jacket Black/Grey; Google Collapsible Duffel; Google Stretch Fit Hat; Yoga Mat; Google Women's 3/4 Sleeve Baseball Raglan Heather/Black; Google Leather Journal; Android Stretch Fit Hat.\", \"synonyms\": [\"units\", \"items sold\", \"quantity sold\"]}"
               }
             ],
             "formatString": "#,0"
@@ -1769,7 +1836,7 @@
             "name": "product_views",
             "sourceColumn": "product_views",
             "dataType": "int64",
-            "description": "Number of detail views.",
+            "description": "Number of quick views and opened product pages.",
             "isHidden": true
           },
           {
@@ -2187,7 +2254,7 @@
     "annotations": [
       {
         "name": "OssieAIContext",
-        "value": "{\"examples\": [\"Which channels bring the most revenue?\", \"Where do visitors leave between viewing a product and buying?\", \"How do device and country affect the bounce rate?\", \"Which products are viewed a lot but never bought?\", \"How did January compare with December?\", \"How did the week of 20 February compare with the week before?\"], \"instructions\": \"Use a metric whenever one fits the question. Data covers 2016-11-01 to 2017-02-28 in Pacific time; say so when a question is about other dates. Amounts are in dollars. State the dates used in every answer. Users are browsers, not people. There is no data about costs, profit or advertising spend. When weeks are compared and one is incomplete, always say which one and how many days it has (dim_date.week_note), and give no change. For a change as an amount, read the plain metric for both periods and subtract in the query. Known peaks, all real and kept in every number: an order of $17,859.50 on 2017-02-14 (Direct), an order of $7,003.50 on 2016-12-12 (Referral), and three days with 1.5 times the usual visits of their week or more: 2016-12-05 (4,265 visits, mostly more Social), 2016-12-19 (3,222, more Direct, Referral and Organic Search) and 2017-01-24 (3,618, mostly more Direct). When an answer about revenue, order value or visits covers or is compared with such a day, week or month, name the peak. Never remove it, and never guess why it happened.\"}"
+        "value": "{\"examples\": [\"Which channels bring the most revenue?\", \"Where do visitors leave between viewing a product and buying?\", \"How do device and country affect the bounce rate?\", \"Which products are viewed a lot but never bought?\", \"How did January compare with December?\", \"How did the week of 20 February compare with the week before?\"], \"instructions\": \"Use a metric whenever one fits the question. Data covers 2016-11-01 to 2017-02-28 in Pacific time; say so when a question is about other dates. Amounts are in dollars. State the dates used in every answer. Users are browsers, not people. There is no data about costs, profit or advertising spend. When weeks are compared and one is incomplete, always say which one and how many days it has (dim_date.week_note), and give no change. For a change as an amount, read the plain metric for both periods and subtract in the query. Known peaks, all real and kept in every number: an order of $17,859.50 on 2017-02-14 (Direct), an order of $7,003.50 on 2016-12-12 (Referral), and three days with 1.5 times the usual visits of their week or more: 2016-12-05 (4,265 visits, mostly more Social), 2016-12-19 (3,222, more Direct, Referral and Organic Search) and 2017-01-24 (3,618, mostly more Direct). When an answer about revenue, order value or visits covers or is compared with such a day, week or month, name the peak. Never remove it, and never guess why it happened. Visitors who came from mall.googleplex.com, a site on the domain of Google's headquarters, are the group \\\"Google site\\\" (dim_visitor.visitor_group). They make 41% of the revenue in 7% of the visits. When channels are compared, or Referral is called the best, also give the result for the group \\\"Other\\\". Say \\\"visitors from a Google site\\\", never \\\"employees\\\": that is not proven. Never divide sales by views or compare them for one product as a rate. Some views are missing, and one visit can buy many pieces.\"}"
       }
     ],
     "defaultPowerBIDataSourceVersion": "powerBI_V3",
