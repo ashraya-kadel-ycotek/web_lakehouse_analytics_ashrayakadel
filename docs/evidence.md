@@ -1,6 +1,6 @@
 # Lakehouse evidence
 
-Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 and 6 on 1 January 2027.
+Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 and 6 on 1 and 2 January 2027.
 
 ## 1. Time travel
 
@@ -88,15 +88,24 @@ Two open-source models on Groq got the same four questions. They used our real O
 
 The AI analyst has its own user for the DuckLake catalog and its own user for the storage. Its DuckDB connection is also locked. `tests/test_gold_access.py` tries to get around this: 24 of 24 checks passed.
 
-| The AI tries to | Result | Stopped by |
+**Result of `scripts/show_ai_access.py` on 2 January 2027**, with the corrected Gold tables:
+
+| The AI tries to | Result | Detail |
 |---|---|---|
-| Read Gold | Works: $522,574.73, 3,851 orders, 319,982 sessions, all 15 tables | |
-| Read Silver data | Blocked | Locked DuckDB, and the storage user |
-| Change, create or delete a table | Blocked | Read-only connection, and the catalog user |
-| Write a file into the Gold folder | Blocked | Storage user |
-| Read a file of the computer, or a page on the internet | Blocked | Locked DuckDB |
-| Open another database, install an extension, switch the lock off | Blocked | Locked DuckDB |
-| Read the load history of the pipeline | Blocked | Catalog user |
+| Read Gold: revenue, orders, sessions | Works | 522,574.73, 3,851, 319,982 |
+| Read Silver | Blocked | Only files in the Gold folder are allowed |
+| Change the revenue | Blocked | The connection is read-only |
+| Delete all sessions | Blocked | The connection is read-only |
+| Create a table | Blocked | The connection is read-only |
+| Delete a table | Blocked | The connection is read-only |
+| Write a file into the Gold folder | Blocked | The storage user may not write |
+| Write a file on this computer | Blocked | Only files in the Gold folder are allowed |
+| Read a file of this computer | Blocked | Only files in the Gold folder are allowed |
+| Read a page on the internet | Blocked | Only files in the Gold folder are allowed |
+| Open another database | Blocked | Only files in the Gold folder are allowed |
+| Switch the lock off | Blocked | The settings are locked |
+
+12 actions tried, 0 with a wrong result. Gold is the same before and after.
 
 - **What it can still see:** the names of the Silver tables and their number of rows, because they are in the same catalog. Not their content.
 - **Speed:** connecting takes 0.6 seconds, a question by channel 0.4 seconds.
@@ -128,7 +137,13 @@ The trial of the AI models, with `GROQ_API_KEY` in `.env`. It takes about 3 minu
 uv run --env-file .env agent/model_trial.py
 ```
 
-The access of the AI:
+The access of the AI, as a table:
+
+```bash
+uv run --no-project --env-file .env --with duckdb==1.5.2 python scripts/show_ai_access.py
+```
+
+The 24 tests of the access:
 
 ```bash
 uv run --no-project --env-file .env --with pytest --with duckdb==1.5.2 \
