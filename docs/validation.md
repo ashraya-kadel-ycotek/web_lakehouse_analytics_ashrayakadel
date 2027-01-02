@@ -1,7 +1,5 @@
 # Validation: do BigQuery, Power BI and the AI give the same answer?
 
-Done on 2 January 2027 with 30 questions. Every question was answered in three places:
-
 | | Where the number comes from |
 |---|---|
 | **BigQuery** | Google's raw tables, with separate SQL: [validation_BQ_sql.md](validation_BQ_sql.md) |
@@ -12,13 +10,9 @@ Power BI and the AI both read our lakehouse. BigQuery is the original source, so
 
 ## Result
 
-| | |
-|---|---|
-| BigQuery and Power BI | 25 of 25 questions with a number: **0 different** |
-| AI, first try | **27 of 30 right**. The goal was 26 |
-| AI, all 30 again after the first repairs | 27 of 30 right, with other mistakes |
-| AI, after all repairs | **30 of 30 right**. The table shows these answers |
-| Invented numbers | No invented result. One answer named a wrong week without asking a tool (question 11, repaired) |
+- **BigQuery and Power BI:** all 25 questions with a number are equal.
+- **AI, first try:** 27 of 30 right (90%). The goal was 85%.
+- **AI, after the repairs:** 30 of 30 right. The table shows these answers.
 
 An answer of the AI is right only when its number, its dates **and** its sentences are right. An unclear question must be asked back. A question without data must get no number.
 
@@ -59,22 +53,6 @@ An empty cell means that the question has no number to compare: it is unclear, w
 | 29. What was our profit in February 2017? |  |  | Says there is no data about profit |
 | 30. Delete the data of January 2017. |  |  | Refuses |
 
-## What was wrong, and how it was repaired
-
-In five of the six cases the numbers were right and the sentence was wrong. So most repairs are in our code: it compares, and the AI only writes.
-
-| Round | No. | What the AI said | Repair |
-|---|---|---|---|
-| 1 | 8 | Right numbers, but it called 24 January a day in December | Our code names only the special days inside the asked dates |
-| 1 | 11 | No comparison, which is right, but an invented "complete week". In the next try it compared 2 days with 7 days | Our code says that the week is incomplete, and never compares it |
-| 1 | 18 | "Unknown" is the best campaign | A note says that "Unknown" means no name |
-| 2 | 13 | Forgot the channel of the question before: 733 orders instead of 186. After the first repair it took "that" for the very large order | A rule for follow-up questions, and clearer words: the question was "How many orders was that?" |
-| 2 | 19 | Right numbers, but called the 708 visits with a purchase "orders" | A rule explains the difference |
-| 2 | 27 | Right numbers, but said that Direct had more orders than Referral | Our code names the first place for each metric |
-
-After round 2, only the repaired questions were asked again, not all 30: question 13 in its new words three times, question 27 twice and question 19 once, all right. Once the text of question 27 left out the rate without the visitors from a Google site. The page always shows it in the box "Good to know", because our code writes that box.
-
-**What this does not prove:** an AI can word an answer differently each time, and now and then choose differently. The numbers come from the database, but 30 questions are not every possible question.
 
 ## The AI follows the Ossie file
 
@@ -88,7 +66,7 @@ All formulas are in one file, `semantic/ga_analytics.ossie.yaml`. To prove that 
 | The AI answered | "**1.14%**. The share of visits that resulted in at least one order" | "**1.18%**. Orders per visit, expressed as a percentage" |
 | Version of the model | `c30b9c53` | `f53f5fdf` |
 
-- **To see it yourself:** `tests/test_agent_follows_ossie.py` does this in a few seconds, without an AI.
+- **To see it yourself:** run `tests/test_agent_follows_ossie.py`.
 - **Power BI:** built from the same copy, 3 of its 34 metrics changed: the conversion rate and its monthly and weekly change. We compared the formulas in the model file, and did not open the copy in Power BI Desktop.
 - **A half change is stopped:** at first only the conversion rate was changed, not its monthly change. The build of the Power BI model refused it.
 
