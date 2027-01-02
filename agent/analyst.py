@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator, Callable
 from contextvars import ContextVar
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Literal
 
 from fastmcp.client.transports import StdioTransport
 from groq import AsyncGroq
@@ -28,6 +29,7 @@ from pydantic_ai.models.groq import GroqModel
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.providers.groq import GroqProvider
 
+import chart
 import costs
 import memory
 import settings
@@ -36,7 +38,7 @@ from prompt import WRITER, instructions
 LIMITS = UsageLimits(request_limit=8, tool_calls_limit=10)
 LONGEST_WAIT = 65
 # These end the work of the AI. They are not steps of their own.
-OWN_TOOLS = ("ask_user", "weekly_summary")
+OWN_TOOLS = ("ask_user", "create_chart", "weekly_summary")
 # The model writes special spaces and hyphens, which look odd in some fonts.
 PLAIN = {0x202F: " ", 0x00A0: " ", 0x2011: "-"}
 LOG_FILE = Path(
@@ -53,6 +55,22 @@ class AskUser(BaseModel):
     question: str = Field(description="A short question to the user.")
     choices: list[str] = Field(
         min_length=2, max_length=3, description="Complete questions that the user can pick."
+    )
+
+
+class CreateChart(BaseModel):
+    """Give the answer together with a chart of the last result. Call it instead of writing text."""
+
+    answer: str = Field(description="The complete answer in words, as you would write it.")
+    type: Literal["line", "bar"] = Field(description="line for time, bar for everything else.")
+    x: str | None = Field(
+        None, description="The column to split by, as in the rows. Leave it out for a single row."
+    )
+    y: list[str] = Field(
+        min_length=1,
+        max_length=6,
+        description="Columns with numbers of one unit. For two periods: orders, orders_previous."
+        " For changes only: orders_change.",
     )
 
 
@@ -133,6 +151,7 @@ class Analyst:
             output_type=[
                 str,
                 ToolOutput(AskUser, name="ask_user", description=AskUser.__doc__),
+                ToolOutput(CreateChart, name="create_chart", description=CreateChart.__doc__),
                 ToolOutput(WeeklySummary, name="weekly_summary", description=WeeklySummary.__doc__),
             ],
             # Our code calls these two itself.
@@ -144,6 +163,7 @@ class Analyst:
             retries=2,
             model_settings=model_settings,
         )
+        self.agent.output_validator(self._check_chart)
         self.agent.output_validator(check_numbers)
         # Writes the weekly summary. It has no tools, only the numbers it is given.
         self.writer = Agent(
@@ -198,9 +218,11 @@ class Analyst:
                 status = "asked back"
                 end |= {"text": output.question, "choices": output.choices}
             else:
-                output = output.translate(PLAIN)
-                end |= {"text": title + output, "unproven": unproven(output, messages)}
+                text = words(output).translate(PLAIN)
+                end |= {"text": title + text, "unproven": unproven(text, messages)}
             end["results"] = [await self._read(result_id) for result_id in seen["results"]]
+            if isinstance(output, CreateChart):
+                end["chart"] = self._draw(output, end["results"], seen, tell)
             memory.remember(
                 chat_id, question, seen["forms"], " / ".join([end["text"], *end["choices"]])
             )
@@ -251,6 +273,38 @@ class Analyst:
         tell(step | {"type": "done", "ok": True, "text": text})
         return f"**Weekly summary, {numbers['week']}**\n\n", text
 
+    async def _check_chart(self, ctx: RunContext, output):
+        """Send a chart that does not fit the result back once. After that, it is left out."""
+        if isinstance(output, str) and ctx.retry == 0 and re.search(r'"y"\s*:\s*\[', output):
+            raise ModelRetry("Do not write the chart as text. Call create_chart.")
+        if isinstance(output, CreateChart) and ctx.retry == 0:
+            returned = [p for m in ctx.messages for p in m.parts if isinstance(p, ToolReturnPart)]
+            ids = [found for part in returned if (found := result_id_in(part))]
+            if not ids:
+                raise ModelRetry("There is no result yet. Use query_metric first.")
+            try:
+                chart.build(output.type, output.x, output.y, await self._read(ids[-1]))
+            except chart.NoChart as reason:
+                raise ModelRetry(str(reason)) from None
+        return output
+
+    def _draw(self, asked: CreateChart, results: list[dict], seen: dict, tell) -> dict | None:
+        """Return the chart for the page, and show it as a step."""
+        form = asked.model_dump(exclude={"answer"}, exclude_none=True)
+        step = {"id": "create_chart", "tool": "create_chart"}
+        seen["calls"][step["id"]] = form
+        tell(step | {"type": "step", "form": form})
+        try:
+            if not results:
+                raise chart.NoChart("There is no result to draw.")
+            drawn = chart.build(asked.type, asked.x, asked.y, results[-1])
+        except chart.NoChart as reason:
+            tell(step | {"type": "done", "ok": False, "text": str(reason)})
+            return None
+        seen["forms"].append({"create_chart": form})
+        tell(step | {"type": "done", "ok": True, "text": f"{len(drawn['points'])} points"})
+        return drawn
+
     def _follow(self, node, seen: dict, tell: Callable[[dict], None]) -> None:
         """Tell the page about each call of a tool and its answer."""
         if Agent.is_call_tools_node(node):
@@ -273,8 +327,8 @@ class Analyst:
                 if isinstance(part, ToolReturnPart) and part.tool_call_id in seen["calls"]:
                     ok = part.outcome == "success"
                     text = part.model_response_str()
-                    if ok and (found := re.search(r'"result_id":\s*"(r\d+)"', text)):
-                        seen["results"].append(found[1])
+                    if ok and (result_id := result_id_in(part)):
+                        seen["results"].append(result_id)
                         seen["forms"].append(seen["calls"][part.tool_call_id])
                     tell(
                         {
@@ -288,6 +342,15 @@ class Analyst:
     async def _read(self, result_id: str) -> dict:
         answer = await self.server.direct_call_tool("read_result", {"result_id": result_id})
         return answer if isinstance(answer, dict) else json.loads(answer)
+
+
+def result_id_in(part: ToolReturnPart) -> str | None:
+    found = re.search(r'"result_id":\s*"(r\d+)"', part.model_response_str())
+    return found[1] if found else None
+
+
+def words(output) -> str:
+    return output.answer if isinstance(output, CreateChart) else output
 
 
 # No invented numbers --------------------------------------------------------
@@ -313,7 +376,8 @@ def unproven(answer: str, messages: list[ModelMessage]) -> list[float]:
 
 def check_numbers(ctx: RunContext, output):
     """Send an answer with an unknown number back once. After that, the page shows a warning."""
-    if isinstance(output, str) and ctx.retry == 0 and (wrong := unproven(output, ctx.messages)):
+    text = words(output)
+    if isinstance(text, str) and ctx.retry == 0 and (wrong := unproven(text, ctx.messages)):
         listed = ", ".join(f"{number:.15g}" for number in wrong)
         raise ModelRetry(
             f"No tool gave these numbers: {listed}. Copy numbers exactly, or leave them out."
@@ -332,7 +396,7 @@ def check_large_orders(ctx: RunContext, output: str) -> str:
 def write_log(question: str, chat_id: str, seen: dict, end: dict) -> None:
     line = {"time": datetime.now(UTC).isoformat(timespec="seconds"), "chat": chat_id}
     line |= {"question": question, "calls": list(seen["calls"].values())}
-    line |= {key: value for key, value in end.items() if key not in ("type", "results")}
+    line |= {key: value for key, value in end.items() if key not in ("type", "results", "chart")}
     line["results"] = seen["results"]
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     with LOG_FILE.open("a", encoding="utf-8") as file:

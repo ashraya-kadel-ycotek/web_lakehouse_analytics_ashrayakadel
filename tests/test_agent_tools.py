@@ -326,6 +326,69 @@ def test_the_order_can_be_written_with_or_without_the_table():
     assert full["rows"] == short["rows"]
 
 
+def test_the_highest_and_lowest_full_week_are_named_by_our_code():
+    form = dict(metrics=["sessions", "bounce_rate"], group_by=["dim_date.week_label"])
+    answer = tools.query_metric(period="all", **form)
+    (most, week), (least, low_week) = (
+        gold.run(
+            "select count(*) as visits, date_trunc('week', session_date)::date as week"
+            " from fct_sessions group by week having count(distinct session_date) = 7"
+            f" order by visits {order} limit 1"
+        )[1][0]
+        for order in ("desc", "asc")
+    )
+    assert answer["highest"]["sessions"].startswith(f"{most:,} in {week} to ")
+    assert answer["lowest"]["sessions"].startswith(f"{least:,} in {low_week} to ")
+    assert "%" in answer["lowest"]["bounce_rate"]
+    assert "highest" not in tools.query_metric(["orders"], "all", group_by=["dim_device.browser"])
+
+
+def test_weeks_by_channel_keep_the_three_biggest_channels_complete():
+    """18 weeks of 7 channels are too many rows. The AI sees only the highest and the lowest."""
+    week, channel = "dim_date.week_label", "dim_channel.channel_grouping"
+    answer = tools.query_metric(["total_revenue"], "all", group_by=[channel, week])
+    top = gold.run(
+        "select channel_grouping, sum(revenue) from fct_sessions join dim_channel using (channel_key)"
+        " group by 1 order by 2 desc nulls last limit 3"
+    )[1]
+    assert tools.RESULTS[answer["result_id"]]["lines"]["names"] == [name for name, _ in top]
+    rows = numbers(answer)
+    assert len(rows) == 54 and "54 rows" in answer["rows"]
+    for name, revenue in top:
+        found = [row["total_revenue"] or 0 for row in rows if row["channel_grouping"] == name]
+        assert len(found) == 18 and sum(found) == pytest.approx(float(revenue))
+        full = [
+            (row["total_revenue"] or 0, row["week_label"])
+            for row in rows
+            if row["channel_grouping"] == name and "incomplete" not in row["week_label"]
+        ]
+        low = answer["each_group_on_its_own"][name]["lowest"]["total_revenue"]
+        assert low == f"${min(full)[0]:,.2f} in {min(full)[1]}"
+
+
+@pytest.mark.parametrize("column, first", [("iso_week", "2016-10-31"), ("month", "2016-11")])
+def test_numbers_of_weeks_and_months_get_their_year(column, first):
+    answer = tools.query_metric(
+        ["orders"], "all", group_by=[f"dim_date.{column}"], order_by=column, order="lowest"
+    )
+    labels = [next(iter(row.values())) for row in answer["rows"]]
+    assert labels[0].startswith(first) and labels == sorted(labels)
+
+
+def test_the_biggest_groups_of_a_rate_are_those_with_the_most_visits():
+    country, month = "dim_geography.country", "dim_date.month_label"
+    answer = tools.query_metric(["conversion_rate"], "all", group_by=[month, country])
+    assert tools.RESULTS[answer["result_id"]]["lines"]["names"][0] == "United States"
+    assert len(numbers(answer)) == 12
+
+
+def test_few_rows_by_time_and_group_stay_complete():
+    channel, month = "dim_channel.channel_grouping", "dim_date.month_label"
+    answer = tools.query_metric(["orders"], "all", group_by=[month, channel])
+    assert len({row["channel_grouping"] for row in numbers(answer)}) > 3
+    assert not any("Too many rows" in note for note in answer["notes"])
+
+
 def test_cut_weeks_are_named_only_for_rows_by_week():
     december = ("dates", date(2016, 12, 1), date(2016, 12, 31))
     by_month = tools.query_metric(["orders"], *december, ["dim_date.month_label"])

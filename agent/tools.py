@@ -11,6 +11,7 @@ from typing import Literal
 import duckdb
 
 import query
+from chart import is_cut, is_time
 from check_sql import check_sql
 from gold import MAX_ROWS, Refused, run
 from query import Filter, MetricFilter
@@ -19,6 +20,12 @@ from semantic_layer.model import MODEL_FILE
 # The last results, for explain_result, the page and the charts.
 RESULTS: OrderedDict[str, dict] = OrderedDict()
 KEEP_RESULTS = 200
+
+# A chart with three lines needs more rows than the AI may see: three lines of a month of days.
+LINE_ROWS = 100
+
+# Plain numbers would put January 2017 before November 2016.
+WITH_YEAR = {"dim_date.iso_week": "dim_date.week_label", "dim_date.month": "dim_date.month_label"}
 
 # A product that fewer people looked at cannot be called "not bought".
 MIN_VIEWS = 50
@@ -133,6 +140,9 @@ def query_metric(
     metrics = list(dict.fromkeys([*metrics, *(item.metric for item in metric_filters)]))
     fact = query.check_metrics(metrics)
     groups = [query.check_column(name, fact) for name in group_by or []]
+    groups = list(dict.fromkeys(WITH_YEAR.get(group, group) for group in groups))
+    if order_by:
+        order_by = WITH_YEAR.get(f"dim_date.{order_by.split('.')[-1]}", order_by)
     if len(groups) > 2:
         raise Refused("Use at most two columns in group_by.")
     filters = [
@@ -184,6 +194,27 @@ def query_metric(
     values += last_values
     columns, rows, _ = run(sql, values)
     row_count = rows[0][-1] if rows else 0
+
+    # Time and one more column: remember the three biggest groups, for a line each.
+    lines = None
+    times = [group for group in groups if is_time(group.split(".")[1])]
+    if len(groups) == 2 and len(times) == 1 and not previous:
+        other = next(group for group in groups if group not in times)
+        name = next(name for name, group in query.groups_with_names(groups) if group == other)
+        top = query.biggest(other, metrics[0], fact, filters, start, end)
+        lines = {"column": name, "names": top}
+        by_time = order_by is None or is_time(order_by.split(".")[-1])
+        if row_count > limit == MAX_ROWS and by_time and not show_share:
+            only = [*filters, Filter(column=other, values=top)]
+            sql, values = query.select(metrics, fact, [*times, other], only, start, end)
+            limit = LINE_ROWS
+            sql, last_values = query.finish(
+                sql, metrics, [*times, other], metric_filters, None, order, limit, None
+            )
+            values += last_values
+            columns, rows, _ = run(sql, values, LINE_ROWS)
+            row_count = rows[0][-1] if rows else 0
+            notes.append(f"Too many rows, so only the three biggest are shown: {', '.join(top)}.")
     columns, rows = columns[:-1], [row[:-1] for row in rows]
 
     if {"total_revenue", "average_order_value"} & set(metrics):
@@ -202,10 +233,15 @@ def query_metric(
                 if row_count > limit
                 else {}
             ),
+            **extremes(metrics, columns, rows, f"{start} to {end}", row_count, lines),
             "notes": notes,
             **({"about_the_metrics": about} if about else {}),
         },
-        {"sql": query.readable(sql, values), "tables": sorted(set(tables_in(sql)))},
+        {
+            "sql": query.readable(sql, values),
+            "tables": sorted(set(tables_in(sql))),
+            **({"lines": lines} if lines else {}),
+        },
     )
 
 
@@ -303,6 +339,30 @@ def highlights(parts: dict) -> dict:
     }
 
 
+def extremes(metrics, columns, rows, dates: str, row_count: int, lines: dict | None) -> dict:
+    """Name the highest and the lowest full period, so the AI never has to compare them."""
+    time = next((place for place, name in enumerate(columns) if is_time(name)), None)
+    if time is None or row_count > len(rows) or not (lines or columns[1] in metrics):
+        return {}
+    full = [row for row in rows if not is_cut(str(row[time]), columns[time], dates)]
+
+    def of(its_rows: list[tuple]) -> dict:
+        found = {"highest": {}, "lowest": {}}
+        for name in metrics:
+            place = columns.index(name)
+            known = [row for row in its_rows if row[place] is not None]
+            for word, pick in (("highest", max), ("lowest", min)) if len(known) > 2 else ():
+                row = pick(known, key=lambda row: row[place])
+                found[word][name] = f"{show(name, row[place])} in {row[time]}"
+        return found if found["highest"] else {}
+
+    if not lines:
+        return of(full)
+    group = columns.index(lines["column"])
+    each = {top: of([r for r in full if str(r[group]) == top]) for top in lines["names"]}
+    return {"each_group_on_its_own": each}
+
+
 def exact(part: dict) -> list[dict]:
     """The numbers of a result before they were written as text."""
     return RESULTS[part["result_id"]]["data"]
@@ -317,7 +377,7 @@ def keep(columns: list[str], rows: list[tuple], answer: dict, origin: dict) -> d
         "result_id": result_id,
         **{
             key: answer[key]
-            for key in ("dates", "compared_with", "label", "notes")
+            for key in ("dates", "compared_with", "label", "notes", "more_rows")
             if key in answer
         },
         **origin,
@@ -328,6 +388,8 @@ def keep(columns: list[str], rows: list[tuple], answer: dict, origin: dict) -> d
     }
     if len(RESULTS) > KEEP_RESULTS:
         RESULTS.popitem(last=False)
+    if len(shown) > MAX_ROWS:
+        shown = f"{len(shown)} rows, shown on the page. Use each_group_on_its_own in your answer."
     return {"result_id": result_id, **answer, "rows": shown or "No rows."}
 
 

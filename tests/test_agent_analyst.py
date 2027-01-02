@@ -80,6 +80,62 @@ def test_a_question_gives_steps_an_answer_and_its_origin():
     assert "SUM(fct_sessions.transactions)" in answer["results"][0]["sql"]
 
 
+BY_CHANNEL = ToolCallPart(
+    "query_metric",
+    {
+        "metrics": ["orders"],
+        "period": "last_month",
+        "group_by": ["dim_channel.channel_grouping"],
+        "compare_with": "previous_month",
+    },
+)
+
+
+def chart_of(y, answer="Most orders came from Referral."):
+    form = {"answer": answer, "type": "bar", "x": "channel_grouping", "y": y}
+    return ToolCallPart("create_chart", form)
+
+
+def test_a_chart_comes_with_the_answer_and_shows_the_numbers_of_the_result():
+    model, told = script(BY_CHANNEL, chart_of(["orders", "orders_previous"]))
+    (events,) = ask(model, "Orders by channel as a chart?")
+    answer = events[-1]
+    assert len(told) == 2 and answer["text"] == "Most orders came from Referral."
+    drawn = {point["label"]: point["values"] for point in answer["chart"]["points"]}
+    rows = answer["results"][0]["data"]
+    assert drawn == {r["channel_grouping"]: [r["orders"], r["orders_previous"]] for r in rows}
+    assert [event["tool"] for event in events if event["type"] == "step"][-1] == "create_chart"
+    assert memory.recall("chat")[0]["forms"][-1]["create_chart"]["y"] == [
+        "orders",
+        "orders_previous",
+    ]
+
+
+def test_a_wrong_chart_is_sent_back_once_and_then_left_out():
+    model, told = script(BY_CHANNEL, chart_of(["profit"]), chart_of(["orders"]))
+    (events,) = ask(model, "Orders by channel as a chart?")
+    assert "no column profit" in str(told[-1][-1]) and events[-1]["chart"]["points"]
+
+    model, _ = script(BY_CHANNEL, chart_of(["profit"]), chart_of(["profit"]))
+    (events,) = ask(model, "Orders by channel as a chart?")
+    assert events[-1]["chart"] is None and events[-1]["text"] and "failed" not in events[-1]
+
+
+def test_a_chart_written_as_text_is_sent_back():
+    text = 'Most came from Referral.\n{"type": "bar", "x": "channel_grouping", "y": ["orders"]}'
+    model, told = script(BY_CHANNEL, text, chart_of(["orders"]))
+    (events,) = ask(model, "Orders by channel as a chart?")
+    assert "Call create_chart" in str(told[-1][-1]) and events[-1]["chart"]["points"]
+    assert "{" not in events[-1]["text"]
+
+
+def test_an_invented_number_next_to_a_chart_is_sent_back():
+    wrong = chart_of(["orders"], "There were 98765 orders.")
+    model, told = script(BY_CHANNEL, wrong, chart_of(["orders"]))
+    (events,) = ask(model, "Orders by channel as a chart?")
+    assert "98765" in str(told[-1][-1]) and events[-1]["unproven"] == []
+
+
 def test_a_wrong_year_is_sent_back_too():
     right = "There were 733 orders in February 2017."
     model, _ = script(ORDERS, "There were 733 orders in February 2023.", right)

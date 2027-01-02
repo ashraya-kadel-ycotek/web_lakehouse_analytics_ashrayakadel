@@ -112,7 +112,7 @@ The AI analyst has its own user for the DuckLake catalog and its own user for th
 
 ## 7. The tools of the AI give the right numbers, without an AI
 
-Recorded on 2 January 2027. `tests/test_agent_tools.py`: 111 of 111 passed.
+Recorded on 2 January 2027. `tests/test_agent_tools.py`: 117 of 117 passed.
 
 | Tested | Result |
 |---|---|
@@ -221,6 +221,24 @@ Recorded on 2 January 2027. Ask "Write the summary of last week." on the chat pa
 
 **What the first try got wrong:** every number was right, but both models called the wrong step the lowest, and one left out the change without the large order. Now our code picks what the summary talks about, and a summary without the second change is sent back once.
 
+## 12. Charts
+
+Recorded on 2 January 2027. The AI only names the type and the columns. Our code takes the points from the result.
+
+| Tested | Result |
+|---|---|
+| 18 tests of the points (`tests/test_agent_chart.py`), such as a negative change, a missing value, cut weeks and months, and ten charts that do not fit | Passed |
+| 4 tests with a pretended AI: the bars equal the rows of the result, a wrong chart is sent back once and then left out, a chart written as text is sent back, an invented number next to a chart is sent back | Passed |
+| 9 charts from real data in a browser, 860 and 390 pixels wide | No error, no text outside the chart |
+| "Show the revenue by channel last week and the week before in a bar chart", real AI | Two bars for each of 7 channels, 2 AI calls, 2.0 seconds |
+| "How did the visits develop from week to week?", real AI | Line of 18 weeks, the two incomplete ones dotted |
+| "Show the weekly revenue trend for each channel as a line chart", real AI, final version asked twice | Three lines of 18 weeks: Referral, Direct and Organic Search |
+| The three lines against separate SQL: the three biggest channels, their 18 weeks, their total and their lowest full week | Equal |
+
+**Found on the way:** the AI called 20,384 visits a peak, although the highest week had 27,794. Since then our code names the highest and the lowest full period, and the same question gave the right two weeks (asked once again).
+
+**Limits:** a line over time needs all its periods in the result, at most 50. For more days our code asks the AI to group by week or month. A line for each group shows only the three biggest groups.
+
 ## How to show it again
 
 Start the chat page, then open http://localhost:8082:
@@ -273,6 +291,12 @@ The tests of the tools:
 ```bash
 uv run --no-project --env-file .env --with pytest --with duckdb==1.5.2 \
     --with pyyaml --with pydantic pytest tests/test_agent_tools.py
+```
+
+The tests of the charts, without containers:
+
+```bash
+uv run --no-project --with pytest pytest tests/test_agent_chart.py
 ```
 
 The tests of the MCP server:

@@ -59,7 +59,9 @@ def connect() -> duckdb.DuckDBPyConnection:
     return db
 
 
-def run(sql: str, values: list | tuple = ()) -> tuple[list[str], list[tuple], bool]:
+def run(
+    sql: str, values: list | tuple = (), most: int = MAX_ROWS
+) -> tuple[list[str], list[tuple], bool]:
     """Run one query. Return its columns, its rows, and whether rows were left out."""
     global _connection
     with _one_query:
@@ -70,8 +72,8 @@ def run(sql: str, values: list | tuple = ()) -> tuple[list[str], list[tuple], bo
             try:
                 result = _connection.execute(sql, values)
                 columns = [column[0] for column in result.description]
-                rows = result.fetchmany(MAX_ROWS + 1)
-                return columns, rows[:MAX_ROWS], len(rows) > MAX_ROWS
+                rows = result.fetchmany(most + 1)
+                return columns, rows[:most], len(rows) > most
             except duckdb.InterruptException:
                 raise Refused(
                     f"The query took longer than {MAX_SECONDS} seconds. Ask for less."

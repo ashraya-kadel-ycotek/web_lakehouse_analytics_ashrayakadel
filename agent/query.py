@@ -207,7 +207,7 @@ def find_previous(kind: str, start: date, end: date, asked_end: date) -> tuple[d
 
 def cut_weeks(groups: list[str], start: date, end: date) -> list[str]:
     """Name the weeks of which the rows hold only some days, when rows are split by week."""
-    if not {"dim_date.week_start", "dim_date.week_label", "dim_date.iso_week"} & set(groups):
+    if not {"dim_date.week_start", "dim_date.week_label"} & set(groups):
         return []
     notes = []
     # Only the first and the last week of a period can be cut.
@@ -259,6 +259,19 @@ def select(metrics, fact, groups, filters, start, end) -> tuple[str, list]:
     parts += [f"{formula} as {name}" for name, formula in formulas.items()]
     sql, values = source(fact, tables, filters, start, end)
     return f"select {', '.join(parts)}\n{sql}" + ("\ngroup by all" if groups else ""), values
+
+
+def biggest(group: str, metric: str, fact, filters, start, end) -> list[str]:
+    """Return the three biggest values of a column, for a chart with one line for each."""
+    formula = ossie()["metrics"][metric]["expression"]["sql"]
+    if not can_have_share(metric):
+        formula = "count(*)"  # The highest rate often belongs to a tiny group.
+    tables = {group.split(".")[0], *re.findall(r"\b(dim_\w+)\.", formula)}
+    sql, values = source(fact, tables, filters, start, end)
+    sql = f"select {group}::varchar {sql} and {group} is not null group by all"
+    return [
+        row[0] for row in run(f"{sql} order by {formula} desc nulls last, 1 limit 3", values)[1]
+    ]
 
 
 def groups_with_names(groups: list[str]) -> list[tuple[str, str]]:
