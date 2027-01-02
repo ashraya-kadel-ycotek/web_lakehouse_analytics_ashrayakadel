@@ -16,6 +16,11 @@ select
     trafficSource.referralPath as referral_path,
     -- Google records this flag only as true or NULL.
     coalesce(trafficSource.isTrueDirect, false) as is_true_direct,
+    -- A site on the domain of Google's headquarters. Google names only the channel
+    -- (Referral), so the page before the visit is the only sign of it.
+    len(list_filter(
+        hits, lambda hit: hit.referer like 'https://mall.googleplex.com%'
+    )) > 0 as came_from_google_site,
 
     device.deviceCategory as device_category,
     device.browser as browser,
