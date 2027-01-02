@@ -346,7 +346,9 @@ def referral_without_google(metrics, fact, groups, filters, start, end, show) ->
     only = [Filter(column=channel, values=["Referral"]), Filter(column=group, values=["Other"])]
     sql, values = select(metrics, fact, [], [*filters, *only], start, end)
     columns, rows, _ = run(sql, values)
-    numbers = ", ".join(f"{name} {show(name, value)}" for name, value in zip(columns, rows[0]))
+    numbers = ", ".join(
+        f"{name.replace('_', ' ')} {show(name, value)}" for name, value in zip(columns, rows[0])
+    )
     return [
         "All rows include everybody. Many Referral visitors come from a Google site."
         f" Only the other Referral visitors have: {numbers}."

@@ -212,6 +212,43 @@ services:
       airflow-init:
         condition: service_completed_successfully
 
+  analyst:
+    build:
+      context: .
+      dockerfile: agent/Dockerfile
+    image: web-analytics-analyst:1.0
+    container_name: web-analytics-analyst
+    restart: unless-stopped
+    # Only what the analyst needs: no password that can write anything.
+    environment:
+      GROQ_API_KEY: ${GROQ_API_KEY:?Set GROQ_API_KEY in .env}
+      AI_MODEL: ${AI_MODEL:-openai/gpt-oss-120b}
+      AI_BACKUP_MODEL: ${AI_BACKUP_MODEL:-qwen/qwen3.8-27b}
+      DUCKLAKE_BUCKET: ${DUCKLAKE_BUCKET:?Set DUCKLAKE_BUCKET in .env}
+      AI_READER_DB_PASSWORD: ${AI_READER_DB_PASSWORD:?Set AI_READER_DB_PASSWORD in .env}
+      AI_S3_ACCESS_KEY: ${AI_S3_ACCESS_KEY:?Set AI_S3_ACCESS_KEY in .env}
+      AI_S3_SECRET_KEY: ${AI_S3_SECRET_KEY:?Set AI_S3_SECRET_KEY in .env}
+      AI_DB_HOST: postgres
+      AI_S3_ENDPOINT: silo:9000
+    volumes:
+      - ./agent:/app/agent
+      - ./src:/app/src:ro
+      - ./semantic:/app/semantic:ro
+    user: "${AIRFLOW_UID:-50000}:0"
+    ports:
+      - "127.0.0.1:8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      silo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8082/')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
 volumes:
   postgres_data:
   silo_data:

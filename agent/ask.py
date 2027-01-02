@@ -46,7 +46,10 @@ def show(event: dict) -> None:
                 print(f"  NOTE: {note}")
             if event.get("unproven"):
                 print(f"  WARNING: no tool gave {event['unproven']}")
-            print(f"  ({event['model']}, {event['seconds']} s, {event.get('tokens')} tokens)")
+            print(
+                f"  ({event['models']}, {event['seconds']} s, {event['input_tokens']} tokens in,"
+                f" {event['output_tokens']} out, ${event['cost_usd']} at list price)"
+            )
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ Run from the repository root:
 """
 
 import asyncio
+import csv
 import json
 import os
 import sys
@@ -24,8 +25,10 @@ from pydantic_ai.exceptions import ModelHTTPError  # noqa: E402
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart  # noqa: E402
 from pydantic_ai.models.fallback import FallbackModel  # noqa: E402
 from pydantic_ai.models.function import FunctionModel  # noqa: E402
+from pydantic_ai.usage import RequestUsage  # noqa: E402
 
 import analyst  # noqa: E402
+import costs  # noqa: E402
 import memory  # noqa: E402
 import settings  # noqa: E402
 
@@ -42,6 +45,7 @@ def own_files(monkeypatch, tmp_path):
     monkeypatch.setenv("AI_LOG_FILE", str(tmp_path / "calls.jsonl"))
     monkeypatch.setattr(memory, "FILE", tmp_path / "chats.json")
     monkeypatch.setattr(analyst, "LOG_FILE", tmp_path / "questions.jsonl")
+    monkeypatch.setattr(costs, "FILE", tmp_path / "costs.csv")
 
 
 def script(*replies):
@@ -76,6 +80,13 @@ def test_a_question_gives_steps_an_answer_and_its_origin():
     assert "SUM(fct_sessions.transactions)" in answer["results"][0]["sql"]
 
 
+def test_a_wrong_year_is_sent_back_too():
+    right = "There were 733 orders in February 2017."
+    model, _ = script(ORDERS, "There were 733 orders in February 2023.", right)
+    (events,) = ask(model, "How many orders last month?")
+    assert events[-1]["text"] == right and events[-1]["unproven"] == []
+
+
 def test_an_invented_number_is_sent_back_once():
     model, told = script(ORDERS, "There were 999 orders.", "There were 733 orders.")
     (events,) = ask(model, "How many orders last month?")
@@ -92,7 +103,7 @@ def test_an_invented_number_that_stays_gets_a_warning():
 @pytest.mark.parametrize(
     "text, numbers",
     [
-        ("$116,111.60, up 9.3% (1 to 28 February 2017)", {116111.6, 9.3}),
+        ("$116,111.60, up 9.3% (1 to 28 February 2017)", {116111.6, 9.3, 2017}),
         ("7 channels, 12 orders", set()),
         ("about $116K", {116}),
     ],
@@ -189,3 +200,52 @@ def test_every_question_is_in_the_log():
     )
     assert line["calls"] == [{"metrics": ["orders"], "period": "last_month"}]
     assert line["results"] == ["r1"] and line["requests"] == 2 and "seconds" in line
+
+
+# Costs ---------------------------------------------------------------------
+
+MAIN, BACKUP = "openai/gpt-oss-120b", "qwen/qwen3.8-27b"
+
+
+def rows():
+    with costs.FILE.open(encoding="utf-8-sig", newline="") as file:
+        return list(csv.DictReader(file))
+
+
+def test_the_cost_follows_the_prices_of_each_model():
+    main = RequestUsage(input_tokens=3000, cache_read_tokens=1000, output_tokens=100)
+    backup = RequestUsage(input_tokens=1000, output_tokens=10)
+    # By hand: 2,000 x 0.33 + 1,000 x 0.17 + 100 x 0.71 = 901, and 1,000 x 0.80 + 10 x 4 = 840.
+    used = costs.add_up([(MAIN, main), (BACKUP, backup)])
+    assert used["cost_usd"] == 0.001741 and used["models"] == f"{MAIN} + {BACKUP}"
+    assert costs.add_up([("new/model", main)])["cost_usd"] is None
+
+
+def test_every_question_gets_a_row_and_the_total_grows(monkeypatch):
+    replies = [ORDERS, "There were 733 orders.", "Hello.", RuntimeError("broken")]
+    model, _ = script(*replies)
+    monkeypatch.setitem(costs.PRICES, model.model_name, (1, 1, 1))
+    first, second = ask(model, '=1+1, "really"?', "Hi")
+    one, two = rows()
+    assert one["question"] == '\'=1+1, "really"?' and one["requests"] == "2"
+    assert first[-1]["cost_usd"] == float(one["cost_usd"]) > 0
+    total = float(one["cost_usd"]) + float(two["cost_usd"])
+    assert second[-1]["total_cost_usd"] == float(two["total_cost_usd"]) == pytest.approx(total)
+    with pytest.raises(RuntimeError):
+        ask(model, "And now?")
+    assert rows()[-1]["status"] == "stopped"
+
+
+def test_a_stopped_question_keeps_its_cost():
+    model, _ = script(ORDERS, "There were 733 orders.")
+
+    async def stop_early():
+        async with analyst.Analyst(model) as one:
+            events = one.ask("How many orders last month?", "chat")
+            assert (await anext(events))["type"] == "step"
+            await events.aclose()
+            await asyncio.sleep(0.2)
+
+    asyncio.run(stop_early())
+    (row,) = rows()
+    assert row["status"] == "stopped" and int(row["input_tokens"]) > 0

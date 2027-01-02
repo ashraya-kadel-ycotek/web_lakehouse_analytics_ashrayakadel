@@ -1,6 +1,6 @@
 # Lakehouse evidence
 
-Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 to 9 on 1 and 2 January 2027.
+Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 to 10 on 1 and 2 January 2027.
 
 ## 1. Time travel
 
@@ -168,9 +168,43 @@ Recorded on 2 January 2027 with the real models on Groq, the main one and the ba
 - **The first run was worse.** Three of the eight answers left out something important, such as the comparison or the visitors from a Google site. In the second run, one answer put the large order into the wrong week, although every number was right. We changed our notes and instructions, not the numbers. The two affected questions were asked again.
 - **No invented number** in any of the answers. Our code compares every number of an answer with what the tools gave. A wrong one is sent back once, and then marked with a warning.
 - **Tokens:** about 6,500 to 7,500 for a normal question, at most 11,500. Most answers took 1 to 8 seconds, and up to 36 when both models had reached their limit.
-- **15 tests with a pretended AI** (`tests/test_agent_analyst.py`): asking back, a corrected form, the backup model, waiting, the limit of a whole day, an AI that never stops, and the memory of three questions.
+- **19 tests with a pretended AI** (`tests/test_agent_analyst.py`): asking back, a corrected form, the backup model, waiting, the limit of a whole day, an AI that never stops, and the memory of three questions.
+
+## 10. The chat page
+
+Recorded on 2 January 2027 with the running container and a real browser.
+
+| Check | Result |
+|---|---|
+| Open http://localhost:8082, ask, follow the steps, open the SQL | Works, no errors in the browser |
+| Reachable from | This computer only (`127.0.0.1`). A request under another host name gets error 400 |
+| Passwords in the container | Only the two read-only users and the Groq key |
+| Text from the AI or the data with HTML in it | Shown as text, not run |
+| "New chat" while the AI works | Stops the question |
+| The tool server is stopped on purpose | The next question says so, the app starts again in 7 seconds, and the question after that is answered |
+| Memory of the container | 279 MB |
+| `tests/test_agent_app.py` | 6 of 6 passed |
+
+**Found by looking at the page:** one answer had the right numbers but said "February 2023" instead of 2017. Our check of numbers had left out years. Now a year must come from the tools, too, and a test covers it.
+
+**Costs.** Every question adds one row to `agent/data/costs.csv`: time, question, status, models, requests, tokens, cost and the running total. Failed and stopped questions are included. Three real questions, calculated a second time by hand, gave the same cost:
+
+| Question | Tokens in (cached) | Tokens out | Cost |
+|---|---|---|---|
+| How did revenue do last month? | 6,252 (5,632) | 182 | $0.001291 |
+| And in January? | 6,535 (5,632) | 208 | $0.001403 |
+| What is the best product? (asks back) | 3,271 (2,816) | 69 | $0.000678 |
+
+These are the list prices of Groq. The free plan charges nothing.
 
 ## How to show it again
+
+Start the chat page, then open http://localhost:8082:
+
+```bash
+docker compose up -d --build analyst
+```
+
 
 Iceberg, optionally with a time (UTC) to travel back to:
 

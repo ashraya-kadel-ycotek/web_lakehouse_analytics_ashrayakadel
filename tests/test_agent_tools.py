@@ -196,7 +196,7 @@ def test_not_bought_follows_the_rules_of_the_report():
 def test_referral_is_also_given_without_the_google_site():
     by_channel = dict(group_by=["dim_channel.channel_grouping"])
     notes = tools.query_metric(["conversion_rate", "orders"], "last_month", **by_channel)["notes"]
-    assert any("conversion_rate 0.42%, orders 13" in note for note in notes)
+    assert any("conversion rate 0.42%, orders 13" in note for note in notes)
     other = Filter(column="dim_visitor.visitor_group", values=["Other"])
     answer = tools.query_metric(["orders"], "last_month", filters=[other], **by_channel)
     assert not any("Google site" in note for note in answer["notes"])

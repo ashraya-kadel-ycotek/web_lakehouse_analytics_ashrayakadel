@@ -28,6 +28,7 @@ from pydantic_ai.models.groq import GroqModel
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.providers.groq import GroqProvider
 
+import costs
 import memory
 import settings
 from prompt import instructions
@@ -131,6 +132,13 @@ class Analyst:
     async def __aexit__(self, *error):
         await self.agent.__aexit__(*error)
 
+    async def has_tools(self) -> bool:
+        """Return whether the MCP server still answers."""
+        try:
+            return bool(await asyncio.wait_for(self.server.client.list_tools(), 30))
+        except Exception:
+            return False
+
     async def ask(self, question: str, chat_id: str) -> AsyncIterator[dict]:
         """Answer a question. Yield each step as it happens, and the answer at the end."""
         events: asyncio.Queue[dict | None] = asyncio.Queue()
@@ -146,16 +154,17 @@ class Analyst:
     async def _work(self, question: str, chat_id: str, tell: Callable[[dict], None]) -> None:
         _on_wait.set(lambda seconds: tell({"type": "waiting", "seconds": round(seconds)}))
         start = time.monotonic()
-        seen = {"calls": {}, "forms": [], "results": [], "models": []}
+        seen = {"calls": {}, "forms": [], "results": [], "replies": []}
         end = {"type": "answer", "text": "", "choices": []}
-        usage = None
+        status = "answered"
         try:
             prompt = memory.as_text(memory.recall(chat_id)) + question
             async with self.agent.iter(prompt, usage_limits=LIMITS) as run:
                 async for node in run:
                     self._follow(node, seen, tell)
-                usage, output = run.usage, run.result.output
+                output = run.result.output
             if isinstance(output, AskUser):
+                status = "asked back"
                 end |= {"text": output.question, "choices": output.choices}
             else:
                 end["text"] = output = output.translate(PLAIN)
@@ -165,14 +174,20 @@ class Analyst:
                 chat_id, question, seen["forms"], " / ".join([end["text"], *end["choices"]])
             )
         except LimitReached as reason:
+            status = "failed"
             end |= {"text": str(reason), "failed": True}
         except AgentRunError as error:
+            status = "failed"
             end |= {"text": "I could not answer this. Please ask in another way.", "failed": True}
             end["error"] = f"{type(error).__name__}: {error}"[:500]
-        end |= {"model": seen["models"][-1] if seen["models"] else None}
-        end["seconds"] = round(time.monotonic() - start, 1)
-        if usage:
-            end |= {"requests": usage.requests, "tokens": usage.input_tokens + usage.output_tokens}
+        except BaseException:  # Such as "New chat" in the middle. The tokens are used anyway.
+            status = "stopped"
+            raise
+        finally:
+            end["seconds"] = round(time.monotonic() - start, 1)
+            used = costs.add_up(seen["replies"])
+            total = costs.write(question, chat_id, status, used, end["seconds"])
+            end |= used | {"total_cost_usd": total}
         write_log(question, chat_id, seen, end)
         end.pop("error", None)
         tell(end)
@@ -180,8 +195,9 @@ class Analyst:
     def _follow(self, node, seen: dict, tell: Callable[[dict], None]) -> None:
         """Tell the page about each call of a tool and its answer."""
         if Agent.is_call_tools_node(node):
-            seen["models"].append(node.model_response.model_name)
-            for part in node.model_response.parts:
+            reply = node.model_response
+            seen["replies"].append((reply.model_name, reply.usage))
+            for part in reply.parts:
                 if isinstance(part, ToolCallPart) and part.tool_name != "ask_user":
                     form = part.args_as_dict(raise_if_invalid=False)
                     seen["calls"][part.tool_call_id] = form
@@ -206,7 +222,7 @@ class Analyst:
                             "type": "done",
                             "id": part.tool_call_id,
                             "ok": ok,
-                            "text": "" if ok else text,
+                            "text": text,
                         }
                     )
 
@@ -219,9 +235,9 @@ class Analyst:
 
 
 def numbers_in(text: str) -> set[float]:
-    """Return the numbers of a text. Days, years and small counts are not checked."""
+    """Return the numbers of a text. Days and small counts are not checked."""
     found = {float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
-    return {n for n in found if not (n.is_integer() and (n <= 31 or 2000 <= n <= 2030))}
+    return {n for n in found if not (n.is_integer() and n <= 31)}
 
 
 def unproven(answer: str, messages: list[ModelMessage]) -> list[float]:
@@ -239,7 +255,7 @@ def unproven(answer: str, messages: list[ModelMessage]) -> list[float]:
 def check_numbers(ctx: RunContext, output: str | AskUser) -> str | AskUser:
     """Send an answer with an unknown number back once. After that, the page shows a warning."""
     if isinstance(output, str) and ctx.retry == 0 and (wrong := unproven(output, ctx.messages)):
-        listed = ", ".join(f"{number:,}" for number in wrong)
+        listed = ", ".join(f"{number:.15g}" for number in wrong)
         raise ModelRetry(
             f"No tool gave these numbers: {listed}. Copy numbers exactly, or leave them out."
         )

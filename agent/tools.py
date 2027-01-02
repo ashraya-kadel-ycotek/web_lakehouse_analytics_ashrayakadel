@@ -215,6 +215,7 @@ def explain_result(result_id: str) -> dict:
 def keep(columns: list[str], rows: list[tuple], answer: dict, origin: dict) -> dict:
     """Remember a result with its origin. Return what the AI needs to write the answer."""
     result_id = f"r{next(_number)}"
+    shown = [{name: show(name, value) for name, value in zip(columns, row)} for row in rows]
     first, last = query.loaded_dates()
     RESULTS[result_id] = {
         "result_id": result_id,
@@ -227,10 +228,10 @@ def keep(columns: list[str], rows: list[tuple], answer: dict, origin: dict) -> d
         "data_covers": f"{first} to {last}",
         "model_version": model_version(),
         "data": [dict(zip(columns, map(plain, row))) for row in rows],
+        "rows": shown,  # The same numbers, written as in Power BI.
     }
     if len(RESULTS) > KEEP_RESULTS:
         RESULTS.popitem(last=False)
-    shown = [{name: show(name, value) for name, value in zip(columns, row)} for row in rows]
     return {"result_id": result_id, **answer, "rows": shown or "No rows."}
 
 

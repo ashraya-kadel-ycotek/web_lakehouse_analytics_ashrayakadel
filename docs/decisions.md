@@ -206,12 +206,35 @@ Planned on 1 January 2027, now being built. It answers questions in a chat, with
 | The notes of our code are shown under the answer, next to the text of the AI | In a test, all numbers were right, but the AI put a large order into the wrong week | Trust the AI to repeat them |
 | The main model answers. At its limit the backup answers at once. When both are at their limit, we wait and say how long | Two free limits instead of one | Wait for the main model only |
 | "Not bought" always means 50 views or more, as in the report | The same answer in Power BI and in the chat | The AI chooses a limit |
+| One HTML page in the colours of the Power BI report, served by FastAPI | Nothing to build, and both belong together | React: more parts for one page |
+| The chat page has its own container on port 8082, reachable from this computer only | It gets no password that can write. There is no login, so nobody else may reach it | Inside an Airflow container: that one has all passwords |
+| The page shows the table, the dates, the version of the metrics and the SQL from our code. The AI only writes the sentences | What the AI writes cannot change them | The AI writes the table |
+| When the tool server stops, the app stops too, and Docker starts both again | It repairs itself in seconds | Reconnect inside the app: more code for a rare case |
+| The cost of every question is shown and kept in a CSV file, one row each | A flat table, opens in Excel and Power BI. A new row needs no rewriting of the file | JSON: better for nested details, and those are in the log already |
+| Costs use the list prices of Groq, written in `agent/costs.py` with their date | The free plan costs $0, which would say nothing about the real use. A model without a price shows "unknown" | Only count tokens |
 | Always the current version of the data, no time travel | Old versions are removed after 7 days and miss newer columns | Old versions too: more to test for a rare question |
 | One plain HTML page | One page is enough, without a build step | React, as in the guide: more work |
 | Chats in JSON files, and a log as JSON lines | One user on one computer, easy to read | Tables in PostgreSQL |
 | Our code collects the numbers of the weekly summary, and the AI writes the text | Always the same numbers as the report page | The AI collects them: it can forget one |
 | Charts are checked by our code and drawn without a library | Only columns of the real result can be drawn | A chart library |
 | 30 test questions, scored by a script. Target: 26 right | The same check can be repeated after every change | A second AI as the judge: it can be wrong too |
+
+### Files that are never committed
+
+The AI analyst writes four files into `agent/data/`. **They stay on the computer where the app runs and are never committed.** The line `data/` in `.gitignore` leaves out the whole folder.
+
+| File | What is in it | Why we keep it | How long |
+|---|---|---|---|
+| `chats.json` | The last three questions of each chat, with the filled-in forms and the answers. No rows, no SQL | The AI understands "And in January?" | 3 questions per chat, 100 chats. Older ones are removed |
+| `questions.jsonl` | One line per question: forms, answer, models, tokens, cost, seconds, warnings, errors | Review answers and find mistakes | Grows, nothing is removed |
+| `tool_calls.jsonl` | One line per call of a tool: form, SQL, number of rows, time, and any refusal | Prove what the AI ran on the data | Grows, nothing is removed |
+| `costs.csv` | One row per question: tokens, cost and the running total | Watch the costs in Excel or Power BI | Grows, nothing is removed |
+
+- **Why never:** they hold what people typed and what the AI answered. They change with every question, and they are results of running the app, not part of its code.
+- **No passwords or keys are written to them by the app.** A user could still type something private into a question, which is one more reason to keep them local.
+- **A new copy of the project starts without them.** The app creates each file when it first needs it.
+- **Deleting them is safe for the data.** The AI forgets its chats, and the logs and the cost total start again.
+- **JSON, JSON lines and CSV:** `chats.json` is rewritten as a whole, so it is one JSON document. The logs only grow, so each entry is one line. The costs are a flat table, so they are a CSV file.
 
 ## Weekly maintenance
 
