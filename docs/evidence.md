@@ -1,6 +1,6 @@
 # Lakehouse evidence
 
-Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 and 6 on 1 and 2 January 2027.
+Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 to 7 on 1 and 2 January 2027.
 
 ## 1. Time travel
 
@@ -110,6 +110,25 @@ The AI analyst has its own user for the DuckLake catalog and its own user for th
 - **What it can still see:** the names of the Silver tables and their number of rows, because they are in the same catalog. Not their content.
 - **Speed:** connecting takes 0.6 seconds, a question by channel 0.4 seconds.
 
+## 7. The tools of the AI give the right numbers, without an AI
+
+Recorded on 2 January 2027. `tests/test_agent_tools.py`: 88 of 88 passed.
+
+| Tested | Result |
+|---|---|
+| Each of the 22 plain metrics against its formula in the Ossie file | Equal |
+| Each of the 12 change metrics, for every month and every week of the data | Equal, also where no comparison is possible |
+| A comparison split by channel adds up to the total | Equal |
+| 24 forbidden queries, such as `create secret`, Silver tables, files, two statements, and hidden subqueries | All refused |
+| 5 normal queries with joins, subqueries and window functions | All allowed |
+| DuckDB crashes while reading | A new connection answers. A second crash is an error, never a wrong number |
+| A query that takes too long, and one with too many rows | Stopped after the time limit, and cut at 50 rows with a note |
+| 10 wrong forms, such as an unknown metric or August 2016 | Refused, with the closest right name or the loaded dates |
+
+`create secret` was the one command that the locked connection of part 6 still allowed. The SQL check now refuses it.
+
+**The large order is calculated by our code:** revenue of February changes by +9.3%, and by -7.5% without the order of $17,859.50.
+
 ## How to show it again
 
 Iceberg, optionally with a time (UTC) to travel back to:
@@ -148,6 +167,13 @@ The 24 tests of the access:
 ```bash
 uv run --no-project --env-file .env --with pytest --with duckdb==1.5.2 \
     pytest tests/test_gold_access.py
+```
+
+The tests of the tools:
+
+```bash
+uv run --no-project --env-file .env --with pytest --with duckdb==1.5.2 \
+    --with pyyaml --with pydantic pytest tests/test_agent_tools.py
 ```
 
 Versions older than 7 days are removed every week, so the two times above work until 10 January 2027. To get a fresh old version, reload one day with `ingest_ga`.

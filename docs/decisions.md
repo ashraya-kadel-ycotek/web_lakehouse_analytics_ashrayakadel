@@ -190,6 +190,10 @@ Planned on 1 January 2027, now being built. It answers questions in a chat, with
 | Four locks: read-only users, a locked DuckDB, a check of every SQL, and `query_metric` first | If one lock fails, the next one still holds | Only a rule in the prompt: a model can ignore it |
 | The storage user of the AI may only open files in the Gold folder. It cannot list, write, or open Silver | Gold and Silver have separate folders, so the storage itself can refuse ([evidence](evidence.md)) | Use the user of the pipeline: it may also write and delete |
 | `query_metric` is the normal way: the AI chooses metric, filters and dates, and our code writes the SQL from the Ossie file | The AI can never invent a formula | The AI writes all SQL |
+| The form has: metrics, period, split, filters, comparison, conditions on metrics, share of the total, order and number of rows | 62 of our 64 test questions can be answered with it alone | Fewer fields: more questions need free SQL |
+| A comparison also works with a split, such as revenue by channel against the week before | Our code calculates every change, never the AI | Two answers, and the AI compares them |
+| Numbers reach the AI already written as in Power BI, such as 1.14% | It cannot round or format them wrongly | Raw numbers: 0.011622 |
+| The check of free SQL uses DuckDB's own parser, and allows only listed functions | The check and the database cannot understand a query in different ways | A list of forbidden words: easy to get around |
 | Free SQL only as a fallback, labelled "not a governed metric" | Some questions fit no metric, and the reader must see the difference | No free SQL: fewer questions can be answered |
 | The tools run in their own MCP server | Only this part knows the data passwords, and it can be tested without an AI | Everything in one program |
 | Tools that read data are on the MCP server. Tools that change the page (choice buttons, charts) are in the chat app | The chart needs the last result, and the app already has it | All tools on the server: it would have to remember every chat |

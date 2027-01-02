@@ -1,0 +1,323 @@
+"""Tests of the tools of the AI analyst. They need no AI, but the running containers.
+
+Run from the repository root:
+    uv run --no-project --env-file .env --with pytest --with duckdb==1.5.2 \
+        --with pyyaml --with pydantic pytest tests/test_agent_tools.py
+"""
+
+import os
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import duckdb
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "agent"), str(ROOT / "src")]
+
+if "AI_READER_DB_PASSWORD" not in os.environ:
+    pytest.skip("needs the running containers and .env", allow_module_level=True)
+
+import gold  # noqa: E402
+import query  # noqa: E402
+import tools  # noqa: E402
+from gold import Refused  # noqa: E402
+from query import Filter, MetricFilter  # noqa: E402
+
+from semantic_layer.model import metric_query  # noqa: E402
+
+TABLES = set(query.ossie()["tables"])
+PLAIN = [name for name in query.ossie()["metrics"] if not name.endswith("_change")]
+CHANGES = [name for name in query.ossie()["metrics"] if name.endswith("_change")]
+
+
+def numbers(answer: dict) -> list[dict]:
+    """Return the exact numbers behind an answer, not the texts for the AI."""
+    return tools.RESULTS[answer["result_id"]]["data"]
+
+
+# The SQL check (lock 3) -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select count(*) from fct_sessions",
+        "select sum(revenue) from lake.gold.fct_sessions where session_date < date '2017-01-01'",
+        "with w as (select date_trunc('week', session_date) as week, sum(revenue) as r"
+        " from gold.fct_sessions group by 1) select avg(r), median(r) from w",
+        "select channel_grouping, row_number() over (order by count(*) desc)"
+        " from fct_sessions join dim_channel using (channel_key) group by 1",
+        "select * from dim_device where browser like 'Chrom%' union all select * from dim_device",
+    ],
+)
+def test_normal_queries_are_allowed(sql):
+    assert tools.run_readonly_sql(sql)["label"].startswith("This is not a governed metric")
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "delete from fct_sessions",
+        "create secret s (type s3, key_id 'a', secret 'b')",
+        "attach '/tmp/x.db' as x",
+        "copy (select 1) to '/tmp/x.csv'",
+        "set enable_external_access = true",
+        "select 1 from fct_sessions; drop table fct_sessions",
+        "select * from lake.silver.slv_sessions",
+        "select (select max(visit_id) from lake.silver.slv_sessions) from fct_sessions",
+        "with s as (select * from silver.slv_sessions) select * from s",
+        "select * from __ducklake_metadata_lake.ducklake.ducklake_table",
+        "select * from read_csv('/etc/passwd')",
+        "select * from '/etc/passwd'",
+        "select * from postgres_query('__ducklake_metadata_lake', 'select 1')",
+        "select * from query('drop table x')",
+        "select * from duckdb_secrets()",
+        "select * from information_schema.tables",
+        "select current_setting('home_directory') from fct_sessions",
+        "select * from fct_sessions at (version => 300)",
+        "with recursive r as (select 1 as a union all select a + 1 from r) select * from r, dim_date",
+        "with duckdb_settings as (select 1) select * from duckdb_settings, dim_date",
+        "show tables",
+        "describe fct_sessions",
+        "select 1",
+        "this is no sql",
+    ],
+)
+def test_everything_else_is_refused(sql):
+    with pytest.raises(Refused):
+        tools.run_readonly_sql(sql)
+
+
+def test_a_slow_query_is_stopped(monkeypatch):
+    monkeypatch.setattr(gold, "MAX_SECONDS", 0.2)
+    slow = "select count(*) from fct_hits a join fct_hits b on a.hit_number < b.hit_number"
+    with pytest.raises(Refused, match="took longer"):
+        tools.run_readonly_sql(slow)
+
+
+def test_at_most_50_rows_and_the_ai_is_told():
+    answer = tools.run_readonly_sql("select * from dim_geography")
+    assert len(answer["rows"]) == 50 and "first 50 rows" in answer["more_rows"]
+
+
+class Crashing:
+    """A connection that fails as DuckDB sometimes does while it reads a file."""
+
+    def execute(self, sql, values):
+        raise duckdb.InternalException("Information loss on integer cast")
+
+    def interrupt(self):
+        pass
+
+
+def test_after_a_crash_a_new_connection_gives_the_answer(monkeypatch):
+    monkeypatch.setattr(gold, "_connection", Crashing())
+    assert gold.run("select count(*) from dim_date")[1] == [(731,)]
+
+
+def test_a_second_crash_is_an_error_and_no_wrong_answer(monkeypatch):
+    monkeypatch.setattr(gold, "_connection", Crashing())
+    monkeypatch.setattr(gold, "connect", Crashing)
+    with pytest.raises(duckdb.InternalException):
+        gold.run("select count(*) from dim_date")
+
+
+# The numbers ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", PLAIN)
+def test_a_metric_equals_its_ossie_formula(name):
+    expected = gold.run(metric_query(query.load_model(), name))[1][0][0]
+    found = numbers(tools.query_metric([name], "all"))[0][name]
+    assert found == pytest.approx(float(expected), rel=1e-12)
+
+
+@pytest.mark.parametrize("name", CHANGES)
+def test_a_comparison_equals_the_change_in_ossie(name):
+    """Every month or week of the data, also the ones without a comparison."""
+    weekly = name.endswith("_weekly_change")
+    metric = (
+        name.removesuffix("_change").removesuffix("_weekly").replace("revenue", "total_revenue")
+    )
+    period = "week_start" if weekly else "make_date(dim_date.year, dim_date.month, 1)"
+    first_part = "select min(dim_date.week_start)," if weekly else f"select min({period}),"
+    sql = metric_query(query.load_model(), name).replace("select ", first_part + " ", 1)
+    expected, _, more = gold.run(sql)[1], None, False
+    assert len(expected) == (18 if weekly else 4)
+
+    for start, change in expected:
+        end = (
+            start + timedelta(6)
+            if weekly
+            else (start + timedelta(31)).replace(day=1) - timedelta(1)
+        )
+        kind = "previous_week" if weekly else "previous_month"
+        row = numbers(tools.query_metric([metric], "dates", start, end, compare_with=kind))[0]
+        found = row.get(f"{metric}_change")
+        assert found == (None if change is None else pytest.approx(float(change), rel=1e-9)), start
+
+
+def test_a_comparison_with_a_split_adds_up():
+    split = dict(group_by=["dim_channel.channel_grouping"], compare_with="previous_week")
+    rows = numbers(tools.query_metric(["total_revenue"], "last_week", **split))
+    total = numbers(
+        tools.query_metric(["total_revenue"], "last_week", compare_with="previous_week")
+    )[0]
+    for column in ("total_revenue", "total_revenue_previous"):
+        assert sum(row[column] or 0 for row in rows) == pytest.approx(total[column])
+
+
+def test_shares_add_up_and_are_refused_for_rates():
+    by_group = dict(group_by=["dim_visitor.visitor_group"], show_share=True)
+    answer = tools.query_metric(["total_revenue", "sessions"], "all", **by_group)
+    assert answer["rows"][0]["visitor_group"] == "Other"
+    assert answer["rows"][1]["total_revenue_share"] == "41.3%"
+    assert sum(row["sessions_share"] for row in numbers(answer)) == pytest.approx(1)
+    for metric in ("bounce_rate", "users"):
+        with pytest.raises(Refused, match="makes no sense"):
+            tools.query_metric([metric], "all", **by_group)
+
+
+def test_renamed_products_are_not_called_unsold():
+    answer = tools.query_metric(
+        ["total_product_views"],
+        "all",
+        group_by=["dim_product.product_name"],
+        metric_filters=[
+            MetricFilter(metric="total_units_sold", operator="=", value=0),
+            MetricFilter(metric="total_product_views", operator=">", value=0),
+        ],
+    )
+    assert answer["row_count"] == 27 and "Yoga Mat" not in str(answer["rows"])
+    assert "10 products sold under another name are left out." in answer["notes"]
+    known = gold.run(
+        "select count(distinct product_name) from dim_product where list_contains(?, product_name)",
+        [query.renamed_products()],
+    )[1][0][0]
+    assert known == 10
+
+
+def test_a_group_that_is_missing_before_has_no_change():
+    answer = tools.query_metric(
+        ["sessions"],
+        "last_month",
+        group_by=["dim_channel.campaign"],
+        compare_with="previous_month",
+    )
+    new = [row for row in numbers(answer) if row["sessions_previous"] is None]
+    assert new and all(row["sessions_change"] is None for row in new)
+
+
+# The form -------------------------------------------------------------------
+
+
+def test_last_month_and_last_week_come_from_the_data():
+    assert tools.query_metric(["orders"], "last_month")["dates"] == "2017-02-01 to 2017-02-28"
+    assert tools.query_metric(["orders"], "last_week")["dates"] == "2017-02-20 to 2017-02-26"
+
+
+def test_the_change_without_the_large_order_is_calculated_by_our_code():
+    answer = tools.query_metric(["total_revenue"], "last_month", compare_with="previous_month")
+    assert answer["rows"][0]["total_revenue_change"] == "+9.3%"
+    assert any("$98,252.10" in note for note in answer["notes"])
+    assert any("changes by -7.5%" in note for note in answer["notes"])
+
+
+def test_an_incomplete_week_is_not_compared():
+    answer = tools.query_metric(
+        ["sessions"], "dates", date(2017, 2, 27), date(2017, 3, 5), compare_with="previous_week"
+    )
+    assert "compared_with" not in answer
+    assert any("only 2 of 7 days" in note for note in answer["notes"])
+
+
+def test_values_are_found_without_exact_capitals():
+    united_states = Filter(column="country", values=["united states"])
+    rows = numbers(tools.query_metric(["orders"], "last_month", filters=[united_states]))
+    assert rows == [{"orders": 690}]
+
+
+def test_a_value_cannot_break_the_sql():
+    attack = Filter(column="country", operator="contains", values=["x') or 1=1 --"])
+    assert numbers(tools.query_metric(["orders"], "all", filters=[attack])) == [{"orders": None}]
+
+
+def test_the_shown_sql_gives_the_same_numbers():
+    answer = tools.query_metric(
+        ["sessions"],
+        "last_month",
+        group_by=["dim_device.device_category"],
+        filters=[Filter(column="country", operator="!=", values=["Côte d’Ivoire", "India"])],
+        metric_filters=[MetricFilter(metric="sessions", operator=">", value=10)],
+    )
+    shown = gold.run(tools.explain_result(answer["result_id"])["sql"])[1]
+    assert [row[1] for row in shown] == [row["sessions"] for row in numbers(answer)]
+
+
+@pytest.mark.parametrize(
+    "form, message",
+    [
+        (dict(metrics=["profit"], period="all"), "There is no metric profit"),
+        (dict(metrics=["revenue_change"], period="all"), "compare_with"),
+        (dict(metrics=["orders", "total_units_sold"], period="all"), "different tables"),
+        (
+            dict(
+                metrics=["orders"],
+                period="dates",
+                start_date=date(2016, 8, 1),
+                end_date=date(2016, 8, 31),
+            ),
+            "The data covers 2016-11-01 to 2017-02-28",
+        ),
+        (
+            dict(metrics=["orders"], period="all", group_by=["dim_channel.chanel_grouping"]),
+            "channel_grouping",
+        ),
+        (
+            dict(metrics=["orders"], period="all", group_by=["dim_product.product_name"]),
+            "has no column",
+        ),
+        (
+            dict(metrics=["orders"], period="all", group_by=["fct_sessions.visitor_key"]),
+            "has no column",
+        ),
+        (
+            dict(
+                metrics=["orders"],
+                period="all",
+                filters=[Filter(column="country", values=["Untied States"])],
+            ),
+            "Closest: United States",
+        ),
+        (
+            dict(metrics=["orders"], period="all", compare_with="previous_month"),
+            "one full calendar month",
+        ),
+        (
+            dict(metrics=["orders"], period="all", order_by="revenue; drop table x"),
+            "order_by must be",
+        ),
+    ],
+)
+def test_a_wrong_form_is_refused_with_help(form, message):
+    with pytest.raises(Refused, match=message):
+        tools.query_metric(**form)
+
+
+def test_the_other_tools():
+    assert len(tools.list_metrics()) == len(PLAIN)
+    assert "dim_channel.channel_grouping" in tools.describe_dataset("dim_channel")["columns"]
+    assert "Referral" in tools.describe_dataset("dim_channel", "channel_grouping")["values"]
+    assert "visitor_key" not in str(tools.describe_dataset("dim_visitor")["columns"])
+    with pytest.raises(Refused, match="no result"):
+        tools.explain_result("r0")
+    origin = tools.explain_result(tools.query_metric(["orders"], "all")["result_id"])
+    assert (
+        origin["tables"] == ["fct_sessions"] and origin["data_covers"] == "2016-11-01 to 2017-02-28"
+    )
+    assert (
+        "SUM(fct_sessions.transactions)" in origin["sql"]
+        and "ga_analytics" in origin["model_version"]
+    )

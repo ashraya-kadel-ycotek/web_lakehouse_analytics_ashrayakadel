@@ -1,8 +1,19 @@
 """Open Gold for the AI analyst: read-only, and locked against everything else."""
 
 import os
+import threading
 
 import duckdb
+
+MAX_ROWS = 50
+MAX_SECONDS = 20
+
+_connection: duckdb.DuckDBPyConnection | None = None
+_one_query = threading.Lock()
+
+
+class Refused(ValueError):
+    """A question that cannot be answered. The text tells the AI what to do instead."""
 
 
 def text(value: str) -> str:
@@ -39,8 +50,36 @@ def connect() -> duckdb.DuckDBPyConnection:
         )
     """)
 
+    db.execute("use lake.gold")
+
     # From here on: no other files, no internet, no new databases, and no way back.
     db.execute(f"set allowed_directories = [{text(files + 'gold/')}]")
     db.execute("set enable_external_access = false")
     db.execute("set lock_configuration = true")
     return db
+
+
+def run(sql: str, values: list | tuple = ()) -> tuple[list[str], list[tuple], bool]:
+    """Run one query. Return its columns, its rows, and whether rows were left out."""
+    global _connection
+    with _one_query:
+        for last_try in (False, True):
+            _connection = _connection or connect()
+            clock = threading.Timer(MAX_SECONDS, _connection.interrupt)
+            clock.start()
+            try:
+                result = _connection.execute(sql, values)
+                columns = [column[0] for column in result.description]
+                rows = result.fetchmany(MAX_ROWS + 1)
+                return columns, rows[:MAX_ROWS], len(rows) > MAX_ROWS
+            except duckdb.InterruptException:
+                raise Refused(
+                    f"The query took longer than {MAX_SECONDS} seconds. Ask for less."
+                ) from None
+            except (duckdb.InternalException, duckdb.FatalException, duckdb.IOException):
+                # DuckDB sometimes fails while it reads a file. A new connection helps.
+                _connection = None
+                if last_try:
+                    raise
+            finally:
+                clock.cancel()

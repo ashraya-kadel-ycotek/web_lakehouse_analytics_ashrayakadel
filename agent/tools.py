@@ -1,0 +1,251 @@
+"""The five tools of the AI analyst. They need no AI, and every answer comes from Gold."""
+
+import hashlib
+from collections import OrderedDict
+from datetime import date
+from decimal import Decimal
+from itertools import count
+from typing import Literal
+
+import query
+from check_sql import check_sql
+from gold import MAX_ROWS, Refused, run
+from query import Filter, MetricFilter
+from semantic_layer.model import MODEL_FILE
+
+# The last results, for explain_result, the page and the charts.
+RESULTS: OrderedDict[str, dict] = OrderedDict()
+KEEP_RESULTS = 200
+_number = count(1)
+
+
+def list_metrics() -> list[str]:
+    """Names, meaning and synonyms of all metrics, for each table they come from."""
+    metrics = query.ossie()["metrics"]
+    return [
+        f"{name} ({query.fact_of(name)}): {metric['description']}"
+        f" Synonyms: {', '.join(metric['ai_context']['synonyms'])}"
+        for name, metric in metrics.items()
+        if not name.endswith("_change")
+    ]
+
+
+def describe_dataset(table: str, column: str | None = None) -> dict:
+    """Columns of a table, or the values of one column.
+
+    Args:
+        table: for example dim_channel, dim_device, dim_geography, dim_product, dim_date, dim_visitor.
+        column: give a column to see its values, such as the names of the channels.
+    """
+    columns = query.ossie()["columns"]
+    if table not in columns:
+        raise Refused(f"There is no table {table}. Tables: {', '.join(columns)}")
+    if column is None:
+        return {
+            "table": table,
+            "description": query.ossie()["tables"][table]["description"],
+            "columns": {
+                f"{table}.{name}": field["description"] for name, field in columns[table].items()
+            },
+        }
+    column = column.split(".")[-1]
+    if column not in columns[table]:
+        raise Refused(f"{table} has no column {column}.{query.similar(column, columns[table])}")
+    _, rows, more = run(f"select distinct {column} from {table} order by 1")
+    return {
+        "column": f"{table}.{column}",
+        "values": [show(column, row[0]) for row in rows],
+        "more_values": more,
+    }
+
+
+def query_metric(
+    metrics: list[str],
+    period: Literal["last_month", "last_week", "all", "dates"],
+    start_date: date | None = None,
+    end_date: date | None = None,
+    group_by: list[str] | None = None,
+    filters: list[Filter] | None = None,
+    compare_with: Literal["previous_month", "previous_week"] | None = None,
+    metric_filters: list[MetricFilter] | None = None,
+    order_by: str | None = None,
+    show_share: bool = False,
+    order: Literal["highest", "lowest", "biggest_change"] = "highest",
+    limit: int = MAX_ROWS,
+) -> dict:
+    """The normal way to get numbers. Our code writes the SQL from the semantic model.
+
+    Args:
+        metrics: names from list_metrics, all from the same table.
+        period: last_month and last_week are the newest complete ones in the data.
+            For other periods use dates, with start_date and end_date.
+        group_by: at most two columns, as table.column, for example dim_channel.channel_grouping.
+        filters: conditions on columns, for example dim_geography.country = United States.
+        compare_with: adds the value before, the difference and the change. Also works with group_by.
+            previous_month needs one calendar month, previous_week one week from Monday to Sunday.
+        show_share: adds the share of each group in the total, in percent. Needs group_by.
+        metric_filters: conditions on metrics, for example total_units_sold = 0.
+        order_by: a metric or a column of group_by. Without it: by time, or the first metric.
+        order: highest or lowest first, or biggest_change first (needs compare_with).
+        limit: number of rows, at most 50.
+    """
+    filters, metric_filters = filters or [], metric_filters or []
+    metrics = list(dict.fromkeys([*metrics, *(item.metric for item in metric_filters)]))
+    fact = query.check_metrics(metrics)
+    groups = [query.check_column(name, fact) for name in group_by or []]
+    if len(groups) > 2:
+        raise Refused("Use at most two columns in group_by.")
+    filters = [
+        item.model_copy(update={"column": query.check_column(item.column, fact)})
+        for item in filters
+    ]
+    filters = [
+        item.model_copy(update={"values": query.check_values(item, item.column)})
+        for item in filters
+    ]
+    start, end, notes = query.find_dates(period, start_date, end_date)
+    asks_for_unsold = any(
+        item.metric == "total_units_sold" and item.operator == "=" and item.value == 0
+        for item in metric_filters
+    )
+    if asks_for_unsold and "dim_product.product_name" in groups:
+        renamed = query.renamed_products()
+        filters.append(Filter(column="dim_product.product_name", operator="!=", values=renamed))
+        notes.append(f"{len(renamed)} products sold under another name are left out.")
+
+    sql, values = query.select(metrics, fact, groups, filters, start, end)
+    if show_share:
+        if not groups or compare_with:
+            raise Refused("show_share needs group_by, and works only without compare_with.")
+        sql = query.add_shares(sql, metrics)
+    previous = None
+    if compare_with:
+        previous = query.find_previous(compare_with, start, end, end_date or end)
+        if isinstance(previous, str):
+            notes.append(previous)
+            previous = None
+        else:
+            before, more_values = query.select(metrics, fact, groups, filters, *previous)
+            sql, values = query.compare(metrics, groups, sql, before), values + more_values
+    limit = max(1, min(limit, MAX_ROWS))
+    sql, last_values = query.finish(
+        sql, metrics, groups, metric_filters, order_by, order, limit, previous
+    )
+    values += last_values
+    columns, rows, _ = run(sql, values)
+    row_count = rows[0][-1] if rows else 0
+    columns, rows = columns[:-1], [row[:-1] for row in rows]
+
+    if {"total_revenue", "average_order_value"} & set(metrics):
+        notes += query.large_orders(fact, filters, (start, end), previous)
+    notes += [f"{name}: {text}" for name in metrics if (text := query.notes_of(name))]
+    return keep(
+        columns,
+        rows,
+        {
+            "dates": f"{start} to {end}",
+            **({"compared_with": f"{previous[0]} to {previous[1]}"} if previous else {}),
+            "row_count": row_count,
+            **(
+                {"more_rows": f"Only the first {limit} rows are shown."}
+                if row_count > limit
+                else {}
+            ),
+            "notes": notes,
+        },
+        {"sql": query.readable(sql, values), "tables": sorted(set(tables_in(sql)))},
+    )
+
+
+def run_readonly_sql(sql: str) -> dict:
+    """Only when no metric fits: one SELECT on the tables of Gold. Not a governed metric.
+
+    Args:
+        sql: one DuckDB SELECT. Use describe_dataset to see tables and columns.
+    """
+    tables = check_sql(sql, set(query.ossie()["tables"]))
+    columns, rows, more = run(sql)
+    return keep(
+        columns,
+        rows,
+        {
+            "label": "This is not a governed metric. Say so in the answer, and state the dates used.",
+            **({"more_rows": f"Only the first {MAX_ROWS} rows are shown."} if more else {}),
+        },
+        {"sql": sql, "tables": sorted(tables)},
+    )
+
+
+def explain_result(result_id: str) -> dict:
+    """How a result was made: SQL, tables, newest data and version of the model.
+
+    Args:
+        result_id: the number of a result, as given by query_metric or run_readonly_sql.
+    """
+    if result_id not in RESULTS:
+        raise Refused(
+            f"There is no result {result_id}. Newest: {', '.join(list(RESULTS)[-3:]) or 'none'}"
+        )
+    return {key: value for key, value in RESULTS[result_id].items() if key != "data"}
+
+
+# Helpers --------------------------------------------------------------------
+
+
+def keep(columns: list[str], rows: list[tuple], answer: dict, origin: dict) -> dict:
+    """Remember a result with its origin. Return what the AI needs to write the answer."""
+    result_id = f"r{next(_number)}"
+    first, last = query.loaded_dates()
+    RESULTS[result_id] = {
+        "result_id": result_id,
+        **{key: answer[key] for key in ("dates", "compared_with", "label") if key in answer},
+        **origin,
+        "data_covers": f"{first} to {last}",
+        "model_version": model_version(),
+        "data": [dict(zip(columns, map(plain, row))) for row in rows],
+    }
+    if len(RESULTS) > KEEP_RESULTS:
+        RESULTS.popitem(last=False)
+    shown = [{name: show(name, value) for name, value in zip(columns, row)} for row in rows]
+    return {"result_id": result_id, **answer, "rows": shown or "No rows."}
+
+
+def model_version() -> str:
+    """Name the Ossie model by its content, so every change gives another version."""
+    return f"ga_analytics {hashlib.sha256(MODEL_FILE.read_bytes()).hexdigest()[:8]}"
+
+
+def tables_in(sql: str) -> list[str]:
+    return [word.split(".")[2] for word in sql.split() if word.startswith("lake.gold.")]
+
+
+def plain(value):
+    if isinstance(value, Decimal):
+        return float(value)
+    return value.isoformat() if isinstance(value, date) else value
+
+
+def show(name: str, value):
+    """Write a value as in Power BI, so the AI never has to format or round it."""
+    if value is None:
+        return "no data"
+    if not isinstance(value, (int, float, Decimal)) or isinstance(value, bool):
+        return plain(value)
+    metric = name
+    sign = ""
+    for end in ("_previous", "_difference", "_change", "_share"):
+        metric = metric.removesuffix(end)
+    if metric not in query.ossie()["metrics"]:
+        return plain(value)
+    if name.endswith("_share"):
+        return f"{value:.1%}"
+    if name.endswith("_change"):
+        return f"{value:+.1%}"
+    if name.endswith("_difference"):
+        sign = "+" if value > 0 else "-" if value < 0 else ""
+        value = abs(value)
+    if metric.endswith(("_rate", "_abandonment")):
+        return f"{sign}{value * 100:.2f}" + (" points" if name.endswith("_difference") else "%")
+    if metric.endswith(("_revenue", "_value")):
+        return f"{sign}${value:,.2f}"
+    return f"{sign}{value:,.0f}"
