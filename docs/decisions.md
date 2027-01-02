@@ -234,6 +234,7 @@ An aggregate is a small table with the totals already added up, one row per day 
 | Dimensions loaded by date | Rebuilt from all loaded dates | Old names cannot return |
 | A product view is action type 2 | Action type 2, and the real product page | Google sends no view event for the real product page |
 | Airflow 3.4 | 3.3.2 | Already built and tested |
+| Columns of `slv_sessions`, `dim_visitor` and `dim_page` | One more each: `came_from_google_site`, `visitor_group` and `product_sku` | Needed for the groups of visitors and the views of product pages |
 | Columns of `dim_date` and `dim_product` | One more each: `month_label` and `category_short` | Readable names in the report: `2017-02 (February)`, and `Drinkware` instead of its full path |
 | Only the ISO week number in `dim_date` | `week_start`, `week_label`, `is_complete_week` and `week_note` added | A week over New Year stays whole, and incomplete weeks are marked and not compared |
 
@@ -278,15 +279,23 @@ Decided on 2 January 2027. In all three cases Google counts correctly, but one n
 | Product views | A page address ending in `.axd`, the real product page, counts as a view too | Google sends its view event only for the quick view pop-up. 14,962 visits opened only a real product page, so view to cart looked like 40.1% instead of 29.0% | Keep the number and add a warning |
 | Both kinds of views | Quick views and product page views are also two separate metrics | The address is our own rule, so the reader can see both parts | Only the total |
 | Repeated view events | 1,147 events are left out | Almost all repeat a quick view of the same product | Count them twice |
-| Product pages without a known product | 813 of 59,216 openings count for the visit, not for a product | An "Unknown" product would appear as "viewed but never bought" | A product called Unknown |
+| Product pages without a known product | 490 of 59,216 openings (0.8%) count for the visit, not for a product. The product is found by what visitors added to the cart on that page, then by its title | An "Unknown" product would appear as "viewed but never bought" | A product called Unknown |
 | Visitors from `mall.googleplex.com` | Each visitor gets a group: "Google site" or "Other" | They make 28.5% of the revenue in 5.3% of the visits. Referral converts at 4.92% with them, and 0.74% without | Delete them, or give them their own channel: no longer equal to Google |
 | The group belongs to the visitor | All visits of such a browser are in the group | If only the visit is marked, Referral still shows 2.44%, because many come back another way | Mark only the visit |
 | Name of the group | "Google site" | The domain belongs to Google's headquarters, but the data does not prove that they are staff | "Employees" |
 | Bounce rate in the shop | A second metric, for visits that start in the shop (`shop.`) | 42% of the visits start on a separate front page (`www.`), which makes 52% of all bounces. In the shop the rate is 40.3%, not 48.6% | Change the bounce rate itself: no longer equal to Google |
+| Where the group is kept | A visit is marked in Silver. The group is in `dim_visitor`, which is rebuilt from all dates | A visitor who comes from that site later also changes the group of the earlier visits | In `fct_sessions`: old dates would keep the old group |
+| Rows of product pages | One row at position 0 in `fct_product_events`, with the product from `dim_page` | All product metrics stay in one table, and Google's own positions start at 1 | An own table |
+| Limit for unknown product pages | The load fails when more than 2% have no known product. Today it is 0.8% | More would mean that the website changed its addresses | No limit |
 | Checks | They stay strict, and expect the new rows exactly | A check that is switched off finds nothing | Allow a small difference |
+
+**Checked after the change:** sessions, orders, revenue, bounces, users and page views equal BigQuery on all 120 days. So do the quick views, the opened product pages and the visits with a view. 28 of 31 metrics are the same as before, and the 3 view metrics changed as planned.
 
 ## Known limits of the data
 
+- **Google does not name the product of a real product page.** We find it by the page address. 56 visits opened `/shop.axd`, which is not a product, and count as a visit with a view (0.1%).
+- **Some products are still sold more often than they are viewed.** Some carts were filled in an earlier visit, and some events are missing in Google's data.
+- **The group "Google site" can be too small.** A visitor on another device, or without cookies, is not recognised.
 - **One order is 15% of February's revenue:** $17,859.50 on 14 February 2017. February revenue is 9.3% higher than January with it, and 7.5% lower without it.
 - **A note on page 1 of the report says this**, so the growth of February is not misread.
 - **A second large order:** $7,003.50 on 12 December 2016. Revenue of that week is 3.5% higher than the week before with it, and 8.9% lower without it.

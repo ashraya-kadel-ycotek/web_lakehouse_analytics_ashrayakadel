@@ -2,7 +2,7 @@
 with hits as (
     select
         session_key,
-        bool_or(ecommerce_action_type = 2) as has_product_view,
+        bool_or(ecommerce_action_type = 2 or is_product_page) as has_product_view,
         bool_or(ecommerce_action_type = 3) as has_add_to_cart,
         bool_or(ecommerce_action_type = 5) as has_checkout,
         max(page_key) filter (where is_entrance) as landing_page_key
