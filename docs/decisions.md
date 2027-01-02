@@ -166,7 +166,7 @@ It starts by itself when the Gold audit passes.
 | Load the new tables next to the old ones, then swap all 15 at once | Power BI never sees a mix. If a step fails, the old data stays | Replace them one by one |
 | Copy everything every time | Always an exact copy of Gold. All 15 tables take about 90 seconds | Only new dates: old rows could be left behind |
 | The official Ossie check runs inside `publish` | A broken file can never be published | Only before a commit: easy to forget |
-| Compare the row counts of all tables and the results of all 31 metrics | A wrong amount does not change a row count | Only row counts |
+| Compare the row counts of all tables and the results of all 34 metrics | A wrong amount does not change a row count | Only row counts |
 | No indexes | Power BI loads whole tables | Add them: slower copy, no gain |
 | Each publish is recorded in Airflow | It copies everything at once, and our audit table works per date | A separate table |
 | Skipped while a load is open or failed | Gold may then hold untested data | Publish anyway |
@@ -287,6 +287,7 @@ Decided on 2 January 2027. In all three cases Google counts correctly, but one n
 | Where the group is kept | A visit is marked in Silver. The group is in `dim_visitor`, which is rebuilt from all dates | A visitor who comes from that site later also changes the group of the earlier visits | In `fct_sessions`: old dates would keep the old group |
 | Rows of product pages | One row at position 0 in `fct_product_events`, with the product from `dim_page` | All product metrics stay in one table, and Google's own positions start at 1 | An own table |
 | Limit for unknown product pages | The load fails when more than 2% have no known product. Today it is 0.8% | More would mean that the website changed its addresses | No limit |
+| Rules for the AI in the Ossie file | When channels are compared, it also gives the result without the Google site group. It never divides sales by views, and never says "employees" | Otherwise it would repeat the misleading conclusions | Leave it to the reader |
 | Checks | They stay strict, and expect the new rows exactly | A check that is switched off finds nothing | Allow a small difference |
 
 **Checked after the change:** sessions, orders, revenue, bounces, users and page views equal BigQuery on all 120 days. So do the quick views, the opened product pages and the visits with a view. 28 of 31 metrics are the same as before, and the 3 view metrics changed as planned.
@@ -311,7 +312,7 @@ Decided on 2 January 2027. In all three cases Google counts correctly, but one n
 - **City is often unknown**, so reports should use country.
 - **182 large orders (100 or more units) make 34% of product revenue.** The typical order is $52, the average $136.
 - **Half of the November visits came from Social**, mostly YouTube, and bought almost nothing. This makes November's conversion look low.
-- **Some products are viewed under one name and sold under another.** 7 of the 31 products that look "viewed but never bought" were sold, for example Yoga Mat as Yoga Mat Purple. The report leaves them out of that list, with a note, and we keep the product table as Google sends it.
+- **Some products are viewed under one name and sold under another.** 10 of the 37 products that look "viewed but never bought" were sold, for example Yoga Mat as Yoga Mat Purple. The report leaves them out of that list, with a note, and we keep the product table as Google sends it.
 
 ## Still open
 

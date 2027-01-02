@@ -19,6 +19,13 @@ ai_context:
     Direct, Referral and Organic Search) and 2017-01-24 (3,618, mostly more Direct). When an
     answer about revenue, order value or visits covers or is compared with such a day, week or
     month, name the peak. Never remove it, and never guess why it happened.
+    Visitors who came from mall.googleplex.com, a site on the domain of Google's headquarters,
+    are the group "Google site" (dim_visitor.visitor_group). They make 41% of the revenue in 7%
+    of the visits. When channels are compared, or Referral is called the best, also give the
+    result for the group "Other". Say "visitors from a Google site", never "employees": that is
+    not proven.
+    Never divide sales by views or compare them for one product as a rate. Some views are missing,
+    and one visit can buy many pieces.
   examples:
     - Which channels bring the most revenue?
     - Where do visitors leave between viewing a product and buying?
@@ -141,6 +148,13 @@ datasets:
         description: "True when any loaded session has a transaction."
         datatype: Boolean
         expression: {sql: is_purchaser}
+      - name: visitor_group
+        description: "Google site: at least one loaded visit came from mall.googleplex.com, a site on the domain of Google's headquarters. Otherwise Other."
+        datatype: String
+        expression: {sql: visitor_group}
+        ai_context:
+          instructions: "The values are Google site and Other. It belongs to the visitor, so all visits of that browser are in the group. Probably Google staff, but the data does not prove it."
+          synonyms: [Google visitors, internal visitors, outside customers, external visitors]
 
   - name: dim_channel
     description: "One row per combination of channel, source, medium, campaign, keyword and ad content."
@@ -272,7 +286,7 @@ datasets:
         expression: {sql: page_key}
         extended_metadata: {hidden: true}
       - name: hostname
-        description: "Website host name."
+        description: "Website host name. shop. is the shop, www. is a separate front page."
         datatype: String
         expression: {sql: hostname}
       - name: page_path
@@ -291,6 +305,11 @@ datasets:
         description: "First part of the page path."
         datatype: String
         expression: {sql: page_path_level_1}
+      - name: product_sku
+        description: "Product of a real product page (address with .axd). Unknown for every other page, and for 1% of the opened product pages."
+        datatype: String
+        expression: {sql: product_sku}
+        extended_metadata: {hidden: true}
 
   - name: dim_product
     description: "One row per SKU. The SKU changes between viewing and buying, so group reports by product_name."
@@ -421,7 +440,7 @@ datasets:
         expression: {sql: revenue}
         extended_metadata: {hidden: true}
       - name: has_product_view
-        description: "True when a product page was viewed."
+        description: "True when a product was opened as a quick view or on its own page."
         datatype: Boolean
         expression: {sql: has_product_view}
       - name: has_add_to_cart
@@ -505,11 +524,11 @@ datasets:
         extended_metadata: {hidden: true}
 
   - name: fct_product_events
-    description: "One row per product per hit. Products only shown in a list count as 0 in every measure."
+    description: "One row per product per hit, and one per opened product page. Products only shown in a list count as 0 in every measure."
     source: analytics_serving.gold.fct_product_events
     primary_key: [session_key, hit_number, product_position]
     ai_context:
-      instructions: "5 million rows, and 93% are products only shown in a list. Main table for product views, units and product revenue, also by channel, device or country."
+      instructions: "5 million rows, and 92% are products only shown in a list. Main table for product views, units and product revenue, also by channel, device or country."
     fields:
       - name: session_key
         description: "Session the product belongs to."
@@ -522,7 +541,7 @@ datasets:
         expression: {sql: hit_number}
         extended_metadata: {hidden: true}
       - name: product_position
-        description: "Position in the hit's product list. Starts at 1."
+        description: "Position in the hit's product list. Starts at 1. 0 is the product of a real product page."
         datatype: Integer
         expression: {sql: product_position}
         extended_metadata: {hidden: true}
@@ -569,7 +588,7 @@ datasets:
         datatype: Boolean
         expression: {sql: is_impression}
       - name: product_views
-        description: "1 for a detail view, otherwise 0. Google records some views twice."
+        description: "1 for a quick view or a real product page, otherwise 0. For only quick views use action_type 2."
         datatype: Integer
         expression: {sql: product_views}
         extended_metadata: {hidden: true}
@@ -776,7 +795,7 @@ datasets:
         expression: {sql: product_key}
         extended_metadata: {hidden: true}
       - name: product_views
-        description: "Number of detail views."
+        description: "Number of quick views and opened product pages."
         datatype: Integer
         expression: {sql: product_views}
         extended_metadata: {hidden: true}
@@ -1053,8 +1072,26 @@ metrics:
             DIVIDE(SUM(fct_sessions[bounces]), CALCULATE(COUNTROWS(fct_sessions),
             KEEPFILTERS(fct_sessions[visits] = 1)))
     ai_context:
-      instructions: "Lower is better."
+      instructions: "Lower is better. 42% of the visits land on a separate front page (www.) and make 52% of all bounces. When bounce rates are compared, also give shop_bounce_rate: Social has 59.5%, but only 34.9% in the shop."
       synonyms: [bounces, left immediately]
+  - name: shop_bounce_rate
+    description: "Share of visits that left after one interaction, only for visits that land in the shop, not on the separate front page."
+    datatype: Decimal
+    expression:
+      sql: >-
+        SUM(CASE WHEN dim_page.hostname LIKE 'shop%' THEN fct_sessions.bounces END) /
+        NULLIF(COUNT(CASE WHEN dim_page.hostname LIKE 'shop%' AND fct_sessions.visits = 1
+        THEN fct_sessions.session_key END), 0)
+      nonportable_dialects:
+        - dialect: DAX
+          expression: >-
+            DIVIDE(CALCULATE(SUM(fct_sessions[bounces]),
+            KEEPFILTERS(LEFT(dim_page[hostname], 4) = "shop")),
+            CALCULATE(COUNTROWS(fct_sessions), KEEPFILTERS(fct_sessions[visits] = 1),
+            KEEPFILTERS(LEFT(dim_page[hostname], 4) = "shop")))
+    ai_context:
+      instructions: "Lower is better. It is not Google's bounce rate: that is bounce_rate. In the shop it rose from 36.5% in November to 46.1% in February, while bounce_rate looks the same."
+      synonyms: [bounce rate in the shop, bounces in the shop]
   - name: conversion_rate
     description: "Share of visits with at least one order."
     datatype: Decimal
@@ -1105,7 +1142,7 @@ metrics:
       instructions: "Lower is better."
       synonyms: [abandoned carts, cart abandonment rate]
   - name: product_view_sessions
-    description: "Visits that viewed a product. The first step of the funnel."
+    description: "Visits that opened a product, as a quick view or on its own page. The first step of the funnel."
     datatype: Integer
     expression:
       sql: >-
@@ -1144,7 +1181,7 @@ metrics:
     ai_context:
       synonyms: [checkout visits]
   - name: view_to_cart_rate
-    description: "Visits that added to the cart, as a share of visits that viewed a product."
+    description: "Visits that added to the cart, as a share of visits that opened a product (quick view or its own page)."
     datatype: Decimal
     expression:
       sql: >-
@@ -1198,7 +1235,7 @@ metrics:
       instructions: "Compares two counts of visits. It can pass 100% for a small group, because Google does not record every step of every visit."
       synonyms: [checkout to purchase, checkout completion]
   - name: total_product_views
-    description: "Number of product page views. Google records some views twice."
+    description: "How often products were opened: quick views and real product pages."
     datatype: Integer
     expression:
       sql: >-
@@ -1208,7 +1245,38 @@ metrics:
           expression: >-
             SUM(fct_product_events[product_views])
     ai_context:
+      instructions: "Google sends a view event only for the quick view pop-up. Our data adds the real product pages by their address, so this is not Google's own number. quick_views and product_page_views show the two parts. About 1% of the opened product pages have no known product and are missing here."
       synonyms: [product views, views of a product]
+  - name: quick_views
+    description: "How often the quick view pop-up of a product was opened. This is Google's own view event, without its repeats."
+    datatype: Integer
+    expression:
+      sql: >-
+        COUNT(CASE WHEN fct_product_events.product_views = 1 AND
+        fct_product_events.action_type = 2 THEN fct_product_events.session_key END)
+      nonportable_dialects:
+        - dialect: DAX
+          expression: >-
+            COALESCE(CALCULATE(COUNTROWS(fct_product_events),
+            KEEPFILTERS(fct_product_events[product_views] = 1),
+            KEEPFILTERS(fct_product_events[action_type] = 2)), 0)
+    ai_context:
+      synonyms: [quick view, pop-up views, detail views]
+  - name: product_page_views
+    description: "How often the real page of a product was opened. Counted by the page address (.axd), because Google sends no view event for it."
+    datatype: Integer
+    expression:
+      sql: >-
+        COUNT(CASE WHEN fct_product_events.product_views = 1 AND
+        fct_product_events.action_type <> 2 THEN fct_product_events.session_key END)
+      nonportable_dialects:
+        - dialect: DAX
+          expression: >-
+            COALESCE(CALCULATE(COUNTROWS(fct_product_events),
+            KEEPFILTERS(fct_product_events[product_views] = 1),
+            KEEPFILTERS(fct_product_events[action_type] <> 2)), 0)
+    ai_context:
+      synonyms: [product page openings, product pages opened]
   - name: total_add_to_carts
     description: "Number of times a product was added to the cart."
     datatype: Integer
@@ -1232,7 +1300,7 @@ metrics:
           expression: >-
             SUM(fct_product_events[quantity])
     ai_context:
-      instructions: "For products that are viewed but not bought, look for total_product_views above 0 and total_units_sold of 0, by product_name. Never call these 7 unsold, they were sold under a similar name: Google Men's Weatherblock Shell Jacket Black; Google Women's Weatherblock Shell Jacket Black; Google Women's Performance Full Zip Jacket Black; Google Men's Softshell Jacket Black/Grey; Google Collapsible Duffel; Google Stretch Fit Hat; Yoga Mat."
+      instructions: "For products that are viewed but not bought, look for total_product_views above 0 and total_units_sold of 0, by product_name. Never call these 10 unsold, they were sold under a similar name: Google Men's Weatherblock Shell Jacket Black; Google Women's Weatherblock Shell Jacket Black; Google Women's Performance Full Zip Jacket Black; Google Men's Softshell Jacket Black/Grey; Google Collapsible Duffel; Google Stretch Fit Hat; Yoga Mat; Google Women's 3/4 Sleeve Baseball Raglan Heather/Black; Google Leather Journal; Android Stretch Fit Hat."
       synonyms: [units, items sold, quantity sold]
   - name: total_product_revenue
     description: "Money by product in dollars. Goods only."
