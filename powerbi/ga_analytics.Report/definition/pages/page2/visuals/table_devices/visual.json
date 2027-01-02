@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
   "name": "table_devices",
   "position": {
-    "x": 671.52119700748131,
-    "y": 424.63840399002493,
+    "x": 671.5211970074813,
+    "y": 424.6384039900249,
     "z": 12000,
     "height": 279.20199501246884,
-    "width": 598.80299251870326,
+    "width": 598.8029925187033,
     "tabOrder": 12000
   },
   "visual": {
@@ -44,7 +44,7 @@
               },
               "queryRef": "dim_device.browser",
               "nativeQueryRef": "Browser",
-              "active": true,
+              "active": false,
               "displayName": "Browser"
             }
           ]
@@ -150,20 +150,7 @@
             "isPinned": true
           }
         ],
-        "root": {
-          "children": [
-            {
-              "identityValues": [
-                {
-                  "Literal": {
-                    "Value": "'desktop'"
-                  }
-                }
-              ],
-              "isToggled": true
-            }
-          ]
-        }
+        "root": {}
       }
     ],
     "objects": {

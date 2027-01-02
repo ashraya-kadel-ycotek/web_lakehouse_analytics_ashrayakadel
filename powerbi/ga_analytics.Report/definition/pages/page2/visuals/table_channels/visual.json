@@ -5,8 +5,8 @@
     "x": 16.159600997506235,
     "y": 184.03990024937656,
     "z": 10000,
-    "height": 519.80049875311715,
-    "width": 638.30423940149626,
+    "height": 519.8004987531172,
+    "width": 638.3042394014963,
     "tabOrder": 10000
   },
   "visual": {
@@ -253,20 +253,7 @@
             "isPinned": true
           }
         ],
-        "root": {
-          "children": [
-            {
-              "identityValues": [
-                {
-                  "Literal": {
-                    "Value": "'Organic Search'"
-                  }
-                }
-              ],
-              "isToggled": true
-            }
-          ]
-        }
+        "root": {}
       }
     ],
     "objects": {
@@ -642,11 +629,38 @@
                               "Value": "'#ECA9A9'"
                             }
                           }
+                        },
+                        {
+                          "Condition": {
+                            "Comparison": {
+                              "ComparisonKind": 2,
+                              "Left": {
+                                "Measure": {
+                                  "Expression": {
+                                    "SourceRef": {
+                                      "Entity": "fct_sessions"
+                                    }
+                                  },
+                                  "Property": "shop_bounce_rate"
+                                }
+                              },
+                              "Right": {
+                                "Literal": {
+                                  "Value": "0.6D"
+                                }
+                              }
+                            }
+                          },
+                          "Value": {
+                            "Literal": {
+                              "Value": "'#E08585'"
+                            }
+                          }
                         }
                       ],
                       "DefaultValue": {
                         "Literal": {
-                          "Value": "'#E08585'"
+                          "Value": "'#FFFFFF'"
                         }
                       }
                     }
