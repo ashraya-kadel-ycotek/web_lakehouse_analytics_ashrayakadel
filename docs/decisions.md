@@ -196,6 +196,10 @@ Planned on 1 January 2027, now being built. It answers questions in a chat, with
 | The check of free SQL uses DuckDB's own parser, and allows only listed functions | The check and the database cannot understand a query in different ways | A list of forbidden words: easy to get around |
 | Free SQL only as a fallback, labelled "not a governed metric" | Some questions fit no metric, and the reader must see the difference | No free SQL: fewer questions can be answered |
 | The tools run in their own MCP server | Only this part knows the data passwords, and it can be tested without an AI | Everything in one program |
+| The MCP server uses the official `mcp` library and talks through standard input and output | It comes with Pydantic AI, and no port is open | A web address: one more door to protect |
+| The app hands the data passwords to the server and then forgets them | The part that talks to the AI cannot give them away | Both programs know everything |
+| The app and the MCP server run in one container | For one local user it is enough: the AI cannot read the passwords, and they only allow reading Gold | Two containers: stronger, but the tools become a network service that needs its own protection. Right for several users or private data |
+| The server writes every tool call into the log | Nothing can read data without a line in the log | The app writes it: another program could call the tools unseen |
 | Tools that read data are on the MCP server. Tools that change the page (choice buttons, charts) are in the chat app | The chart needs the last result, and the app already has it | All tools on the server: it would have to remember every chat |
 | Always the current version of the data, no time travel | Old versions are removed after 7 days and miss newer columns | Old versions too: more to test for a rare question |
 | One plain HTML page | One page is enough, without a build step | React, as in the guide: more work |

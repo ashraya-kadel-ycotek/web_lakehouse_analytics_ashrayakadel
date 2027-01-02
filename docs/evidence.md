@@ -1,6 +1,6 @@
 # Lakehouse evidence
 
-Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 to 7 on 1 and 2 January 2027.
+Shown on our own data: November 2016 to February 2017. Parts 1 to 4 were recorded on 29 December 2026, parts 5 to 8 on 1 and 2 January 2027.
 
 ## 1. Time travel
 
@@ -129,6 +129,27 @@ Recorded on 2 January 2027. `tests/test_agent_tools.py`: 88 of 88 passed.
 
 **The large order is calculated by our code:** revenue of February changes by +9.3%, and by -7.5% without the order of $17,859.50.
 
+## 8. The tools behind an MCP server, with a log
+
+Recorded on 2 January 2027. `tests/test_agent_server.py`: 7 of 7 passed. The server runs as its own program.
+
+| Tested | Result |
+|---|---|
+| The AI gets the five tools. A sixth one gives the exact numbers to the chat page only | Yes |
+| A question through the server gives the same numbers as the tools directly | Yes: revenue of February $116,111.60, +9.3% |
+| Every call is in the log, with form, SQL, number of rows, time, and any refusal. Also a form that does not fit, and a tool that does not exist | Yes |
+| A refusal reaches the AI as help, such as "There is no metric profit" | Yes |
+| The database is down: the AI only hears that the tool failed | Yes, without details and without a password |
+| The server does not get the key of the AI model, and the app keeps no password of the data | Yes |
+
+One line of the log, shortened:
+
+```json
+{"time": "2027-01-02T05:30:12+00:00", "tool": "query_metric",
+ "form": {"metrics": ["orders"], "period": "last_month"},
+ "result_id": "r1", "rows": 1, "sql": "select ...", "milliseconds": 640}
+```
+
 ## How to show it again
 
 Iceberg, optionally with a time (UTC) to travel back to:
@@ -174,6 +195,13 @@ The tests of the tools:
 ```bash
 uv run --no-project --env-file .env --with pytest --with duckdb==1.5.2 \
     --with pyyaml --with pydantic pytest tests/test_agent_tools.py
+```
+
+The tests of the MCP server:
+
+```bash
+uv run --no-project --env-file .env --with pytest --with duckdb==1.5.2 --with pyyaml \
+    --with "pydantic-ai-slim[groq,mcp]==2.85.0" pytest tests/test_agent_server.py
 ```
 
 Versions older than 7 days are removed every week, so the two times above work until 10 January 2027. To get a fresh old version, reload one day with `ingest_ga`.

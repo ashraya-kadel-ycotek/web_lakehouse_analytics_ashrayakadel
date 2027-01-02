@@ -144,7 +144,7 @@ def test_a_comparison_equals_the_change_in_ossie(name):
     period = "week_start" if weekly else "make_date(dim_date.year, dim_date.month, 1)"
     first_part = "select min(dim_date.week_start)," if weekly else f"select min({period}),"
     sql = metric_query(query.load_model(), name).replace("select ", first_part + " ", 1)
-    expected, _, more = gold.run(sql)[1], None, False
+    expected = gold.run(sql)[1]
     assert len(expected) == (18 if weekly else 4)
 
     for start, change in expected:
